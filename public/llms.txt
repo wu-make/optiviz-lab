@@ -1,0 +1,42 @@
+# OptiViz-Lab
+
+> Interactive, zero-install browser laboratory for visualizing, comparing, and exporting mainstream optimization, swarm intelligence, and pathfinding algorithms.
+
+- Live Demo: https://wu-make.github.io/optiviz-lab/
+- Repository: https://github.com/wu-make/optiviz-lab
+- License: MIT
+- Tech Stack: TypeScript, Three.js (WebGL), HTML5 Canvas, KaTeX, Vite (100% client-side, zero backend, zero cost)
+
+## Algorithms Covered (13+ Distinct Families, 16 Interactive Modes)
+
+### Stage 1: 3D Continuous Landscape Optimization
+Benchmarks: Rastrigin, Ackley, Rosenbrock, Sphere, Schwefel + interactive click-to-sculpt custom pits and peaks.
+1. PSO (Particle Swarm Optimization) — with 3D Inertia / Cognitive pBest / Social gBest force arrows.
+2. GA (Real-Coded Genetic Algorithm) — Tournament selection, Blend Crossover, Gaussian mutation, Elitism, parent-child microscope lines.
+3. SA (Simulated Annealing) — Thermal halo, Metropolis acceptance probability P = exp(-dE/T) live readout, uphill jump visualization.
+4. AFSA (Artificial Fish Swarm Algorithm) — Visual perception circle, Follow / Swarm / Forage / Random behaviors, crowding factor delta.
+5. DE (Differential Evolution, DE/rand/1/bin) — Live differential mutation vector x_r1 + F(x_r2 - x_r3) geometry.
+6. GWO (Grey Wolf Optimizer) — Live Alpha / Beta / Delta leadership encircling triangle.
+7. WOA (Whale Optimization Algorithm) — Shrinking encirclement + logarithmic spiral bubble-net hunting.
+8. ABC (Artificial Bee Colony) — Employed, Onlooker roulette recruitment, and Scout abandonment limit.
+
+### Stage 2: 2D Traveling Salesman Problem (TSP)
+Maps: China 22 Cities, Double Ring Trap (24 cities), 5 Clusters (30 cities), Random 28 + interactive click-to-add / right-click-to-remove cities.
+9. ACO (Ant Colony Optimization) — Live glowing pheromone matrix heatmap + distance heuristic.
+10. GA-TSP — Order Crossover (OX) + 2-opt segment inversion mutation.
+11. SA-TSP — 2-opt reversal neighborhood with Metropolis cooling.
+12. Tabu Search (TS-TSP) — Short-term tabu tenure memory + aspiration criterion.
+
+### Stage 3: 2D Grid Obstacle Pathfinding & Motion Planning
+Presets: Concave U-Trap, Multi-Corridor Maze, S-Curve Slalom, Random Obstacles + interactive drag wall drawing & Start/Goal dragging.
+13. A* (Weighted & Optimal Heuristic Search) — f(n) = g(n) + w*h(n).
+14. Dijkstra — Uniform shortest-path wavefront baseline.
+15. GBFS (Greedy Best-First Search) — Pure h(n) demonstrating concave obstacle traps.
+16. RRT* — Continuous sampling tree with collision checking and asymptotic rewiring.
+
+## Key Features
+- Head-to-head Arena PK mode across all 3 stages (dual 3D swarms, dual TSP tours, split-screen Grid search) with dual convergence curves.
+- 6 one-click "Failure Mode" presets illustrating why poor hyperparameters cause quenching, overshoot, premature convergence, trail lock-in, or concave traps.
+- Deterministic SeededRNG reproducibility & shareable URL deep-links (?stage=...&algo=...&arena=1&algoB=...&seed=42).
+- 1-click runnable Python (NumPy) and MATLAB (.m) code exporter synchronized with current hyperparameters, problem geometry, and random seed.
+- Bilingual UI (Chinese / English) with KaTeX mathematical principle cards.

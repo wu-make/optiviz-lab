@@ -1,0 +1,122 @@
+# OptiViz-Lab
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=flat-square)](https://wu-make.github.io/optiviz-lab/)
+[![Algorithms](https://img.shields.io/badge/Algorithms-13_Families_%2F_16_Modes-10b981?style=flat-square)](#-algorithm-coverage)
+[![Zero Install](https://img.shields.io/badge/Runtime-100%25_Client--Side_WebGL-f59e0b?style=flat-square)](#-quick-start)
+[![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
+
+[中文文档 (README_CN.md)](./README_CN.md) · [**Launch Interactive Lab →**](https://wu-make.github.io/optiviz-lab/)
+
+**OptiViz-Lab** is an interactive, zero-install browser workbench for understanding how metaheuristic optimization, swarm intelligence, and pathfinding algorithms actually move, converge, and fail.
+
+Instead of reading dry pseudocode or staring at black-box fitness logs, you can step through every iteration (`Step +1` or `0.25x` slow-motion), inspect mechanistic geometry directly on the canvas (force vectors, thermal halos, pheromone trails, differential triangles), race two algorithms head-to-head in **Arena PK Mode**, trigger 1-click **Failure Modes** to see *why* hyperparameters matter, and export self-contained **Python (NumPy)** or **MATLAB (`.m`)** scripts synced to your exact tuned parameters and random seed.
+
+![OptiViz-Lab 3D PSO Landscape Preview](docs/preview.png)
+
+---
+
+## Try It Live (Direct Deep-Links)
+
+No installation, backend, or API keys required — everything runs locally in your browser:
+
+- **3D Rastrigin · PSO with 3-Force Vectors**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
+- **3D Arena PK · PSO vs Grey Wolf (GWO) on Ackley**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
+- **2D TSP · Ant Colony (ACO) Pheromone Heatmap on China 22 Cities**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
+- **2D Grid Arena · A\* vs Dijkstra on Concave U-Trap**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
+
+---
+
+## Visual Tour
+
+| 3D Arena PK: PSO (Cyan) vs GWO (Rose) on Ackley | 2D TSP: ACO Pheromone Glow on China 22 Cities |
+| :---: | :---: |
+| ![3D Arena PK](docs/arena_3d.png) | ![TSP ACO China 22](docs/tsp_aco.png) |
+
+| 2D Grid Split Arena: A* (335 expanded) vs Dijkstra (794 expanded) on Concave U-Trap |
+| :---: |
+| ![Grid Split Arena](docs/grid_arena.png) |
+
+---
+
+## Algorithm Coverage
+
+OptiViz-Lab implements **13 distinct algorithmic families (16 interactive modes)** across three physical problem stages, each backed by deterministic `SeededRNG` kernels (not faked animations):
+
+### Stage 1 — 3D Continuous Landscape Optimization
+Benchmarks: `Rastrigin`, `Ackley`, `Rosenbrock`, `Sphere`, `Schwefel` — plus interactive **click-to-sculpt** tools to drop custom pits or raise peaks directly on the 3D mesh.
+
+| Algorithm | Family | On-Canvas Mechanistic Overlay | Typical Strength |
+| :--- | :--- | :--- | :--- |
+| **PSO** (Particle Swarm) | Swarm | 3-vector arrows on Particle #0: Inertia (blue), Cognitive `pBest` (green), Social `gBest` (gold) | Fast continuous convergence, minimal tuning |
+| **GA** (Real-Coded Genetic) | Evolutionary | Elite gold markers + pink mutated offspring linked to parent coordinates | Robust global coverage, mixed-variable friendly |
+| **SA** (Simulated Annealing) | Physics | Cooling thermal halo (red → blue), jump vector, live Metropolis $P = e^{-\Delta E/T}$ readout | Escaping local optima with O(1) memory |
+| **AFSA** (Artificial Fish Swarm) | Swarm | Cyan `Visual` perception circle + live Follow / Swarm / Forage / Random behavior tag | Crowding factor $\delta$ prevents swarm collapse |
+| **DE** (Differential Evolution) | Evolutionary | Live difference vector $(x_{r2} - x_{r3})$ & base-to-mutant jump triangle | Self-adapting step scale; excels on Rosenbrock/Rastrigin |
+| **GWO** (Grey Wolf Optimizer) | Swarm | Live $\alpha / \beta / \delta$ leadership encircling triangle guiding $\omega$ wolves | Nearly parameter-free smooth convergence |
+| **WOA** (Whale Optimization) | Swarm | Shrinking encirclement & logarithmic bubble-net spiral trajectories | Natural exploration-to-exploitation transition |
+| **ABC** (Artificial Bee Colony) | Swarm | Employed/Onlooker recruitment + flashing red Scout bees respawning after `limit` | Strong trap-escape on deceptive landscapes (Schwefel) |
+
+### Stage 2 — 2D Traveling Salesman Problem (TSP)
+Maps: `China 22 Cities`, `Double Ring Trap (24)`, `5 Clusters (30)`, `Random (28)` — left-click anywhere to add cities, right-click a city to remove it.
+
+| Algorithm | Mechanism Visualized | Typical Strength |
+| :--- | :--- | :--- |
+| **ACO** (Ant Colony) | Real-time glowing gold pheromone matrix $\tau_{ij}$ + distance visibility $\eta_{ij}$ | Graph-construction positive feedback |
+| **GA-TSP** | Order Crossover (OX) permutation recombination + 2-opt segment inversion | Fast parallel crossing removal |
+| **SA-TSP** | 2-opt edge reversals (amber highlight) + Metropolis cooling | Simple, very low cost per step |
+| **Tabu Search (TS-TSP)** | Short-term tabu edge tenure memory + aspiration criterion override | Industrial VRP/routing staple with no random cycling |
+
+### Stage 3 — 2D Grid Pathfinding & Continuous Motion Planning
+Presets: `Concave U-Trap`, `Multi-Corridor Maze`, `S-Curve Slalom`, `Random Obstacles` — drag to paint/erase walls and drag `S`/`G` markers live.
+
+| Algorithm | Objective Function | Verified Benchmark on U-Trap (`38×24`) |
+| :--- | :--- | :--- |
+| **A\*** | $f(n) = g(n) + w\cdot h(n)$ | Optimal length `36.21`, **335** nodes expanded (**57.8% fewer** than Dijkstra) |
+| **Dijkstra** | $f(n) = g(n)$ | Optimal length `36.21`, **794** nodes expanded (uniform ripple wavefront) |
+| **GBFS** (Greedy Best-First) | $f(n) = h(n)$ | Suboptimal length `39.73` — dives into concave pocket before detouring |
+| **RRT\*** | Continuous tree + neighborhood Rewire | Grid-free asymptotically optimal tree straightening (robotics standard) |
+
+---
+
+## Key Features
+
+- **1-Click Failure-Mode Lab**: Reproduce 6 textbook pitfalls in one click — SA quenching too fast ($\alpha=0.78$), PSO inertia overshoot ($w=1.2$), GA zero-mutation premature convergence ($p_m=0$), ACO pheromone lock-in ($\rho=0.03$), GBFS concave U-trap detour vs A\*, and AFSA blind stride ($\text{Visual} < \text{Step}$).
+- **Arena PK Race**: Compare any two algorithms side-by-side on identical 3D surfaces, TSP city sets, or split-screen Grid maps with synchronized random seeds and live dual convergence curves.
+- **KaTeX Principle Cards & Live Step Narration**: Every step narrates *why* agents moved, paired with rendered LaTeX update equations, parameter tuning guides, and pros/trade-offs (Chinese & English toggle).
+- **Runnable Python & MATLAB Exporter**: Click `</> Code` to copy or download a standalone `.py` (NumPy) or `.m` (MATLAB) script pre-filled with your active hyperparameters, benchmark function / city coordinates, and seed.
+
+---
+
+## Local Development & Verification
+
+```bash
+git clone https://github.com/wu-make/optiviz-lab.git
+cd optiviz-lab
+npm install
+npm run dev
+```
+
+Build for production:
+
+```bash
+npm run build
+```
+
+Run the automated verification suite (checks convergence & seed determinism across all 8 continuous algorithms, 4 TSP solvers, 4 pathfinding algorithms including A\* vs Dijkstra optimality invariants, and compiles/executes exported Python scripts):
+
+```bash
+node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ server: { middlewareMode: true }, appType: 'custom' }); try { await s.ssrLoadModule('/scripts/verify-all.ts'); } finally { await s.close(); }"
+```
+
+---
+
+## Tech Stack
+
+- **TypeScript + Vite** — strict typed kernels & fast static bundling
+- **Three.js (WebGL)** — 3D topographic surface meshing, raycast terrain sculpting, mechanistic vector overlays
+- **HTML5 2D Canvas** — High-DPI TSP pheromone renderer, split-screen Grid / RRT\* planner, zero-dependency convergence plotter
+- **KaTeX** — crisp mathematical typesetting in-browser
+
+## License
+
+MIT © [wu-make](https://github.com/wu-make)

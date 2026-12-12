@@ -1,0 +1,113 @@
+# OptiViz-Lab · 可视化交互式算法原理实验室
+
+[![在线体验](https://img.shields.io/badge/在线体验-GitHub_Pages-0ea5e9?style=flat-square)](https://wu-make.github.io/optiviz-lab/)
+[![算法覆盖](https://img.shields.io/badge/算法覆盖-13大家族_%2F_16种模式-10b981?style=flat-square)](#-完整算法清单)
+[![零安装](https://img.shields.io/badge/运行方式-纯浏览器_WebGL_零后端-f59e0b?style=flat-square)](#-本地开发与自动化验证)
+[![MIT License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
+
+[English Documentation (README.md)](./README.md) · [**立即打开在线实验室 →**](https://wu-make.github.io/optiviz-lab/)
+
+**OptiViz-Lab** 是一个零安装、纯浏览器运行的主流优化与寻路算法交互式可视化实验室，面向算法初学者、数学建模参赛者、高校教学与科研开发。
+
+它不止是“看个动画”——你可以用 **单步步进 (`Step +1`)** 和 **慢放 (`0.25x`)** 逐帧拆解算法内部机制（粒子群三力箭头、退火热力光环与 Metropolis 跳坑概率、鱼群感知视野圈、灰狼 $\alpha\beta\delta$ 包围三角、蚁群发光信息素热图），用 **双算法 PK 擂台** 同屏对比收敛效率，用 **1 键翻车实验室** 直观体会调参失误为什么会失效，最后直接一键导出与当前超参数、地图、随机种子完全同步的 **可运行 Python (NumPy) / MATLAB (`.m`) 源码**。
+
+![OptiViz-Lab 3D 粒子群原理可视化](docs/preview.png)
+
+---
+
+## 精选场景直达（点开即玩）
+
+纯前端静态站点，无需安装环境或注册登录，手机与电脑浏览器均可直开：
+
+- **3D Rastrigin 多峰地形 · 粒子群 (PSO) 三力合成可视化**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
+- **3D 双算法 PK 擂台 · 粒子群 (PSO) vs 灰狼 (GWO) 竞速 Ackley**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
+- **2D TSP 路线规划 · 蚁群算法 (ACO) 中国 22 城信息素热力网**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
+- **2D 栅格障碍寻路 PK · A\* vs Dijkstra 同屏破解 U 型凹墙陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
+
+---
+
+## 实机界面一览
+
+| 3D 双算法 PK：PSO (青) vs 灰狼 GWO (玫红) 同屏竞速 | 2D 中国 22 城 TSP：蚁群信息素金色正反馈网络 |
+| :---: | :---: |
+| ![3D Arena PK](docs/arena_3d.png) | ![TSP ACO 中国22城](docs/tsp_aco.png) |
+
+| 2D 栅格分屏 PK：左侧 A* 仅扩展 335 格 vs 右侧 Dijkstra 扩展 794 格（最优路径长度同为 36.21） |
+| :---: |
+| ![栅格分屏对比](docs/grid_arena.png) |
+
+---
+
+## 完整算法清单
+
+共实现 **13 个经典算法家族（16 种交互模式）**，全部基于确定性 `SeededRNG` 真实数学内核驱动，支持任意随机种子 100% 复现：
+
+### 舞台一：3D 连续函数地形优化（8 种算法）
+内置 5 大标准测试函数：`Rastrigin`（多峰陷阱）、`Ackley`（陡峭深渊）、`Rosenbrock`（狭长香蕉谷）、`Sphere`（单峰基准）、`Schwefel`（强欺骗性远端最优），并支持 **鼠标点击 3D 地形实时挖深坑 / 造山峰**！
+
+| 算法 | 所属类别 | 视口原理解剖叠加层 | 核心特点 |
+| :--- | :--- | :--- | :--- |
+| **粒子群 (PSO)** | 群体智能 | 0 号粒子三色力矢量箭头：惯性(蓝) + 个体记忆 `pBest`(绿) + 群体最优 `gBest`(金) | 收敛极快、参数极少 |
+| **遗传算法 (GA)** | 进化计算 | 金色精英保留 + 粉色变异子代与父代连线显微镜 | 全局稳健，适合离散/混合变量 |
+| **模拟退火 (SA)** | 物理启发 | 红→蓝热力光环、试探跳跃线、实时 $P = e^{-\Delta E/T}$ 接受概率 HUD | 单点 O(1) 内存、可跳出局部坑 |
+| **人工鱼群 (AFSA)** | 群体智能 | 青色感知视野圈 `Visual` + 实时追尾 / 聚群 / 觅食 / 随机游动状态 | 自带拥挤度因子 $\delta$ 防扎堆早熟 |
+| **差分进化 (DE)** | 进化计算 | 实时差分向量 $(x_{r2}-x_{r3})$ 与基向量变异三角形 | 步长自适应缩放，连续优化精度王者 |
+| **灰狼优化 (GWO)** | 群体智能 | $\alpha / \beta / \delta$ 三头狼实时包围三角牵引 $\omega$ 狼群 | 几乎零超参，数模竞赛热门 |
+| **鲸鱼优化 (WOA)** | 群体智能 | 收缩包围与对数螺旋气泡网捕食轨迹 | 探索与开发自然切换 |
+| **人工蜂群 (ABC)** | 群体智能 | 采蜜蜂/观察蜂轮盘赌跟随 + 触发 `limit` 弃源的红色侦察蜂 | 弃源重启机制极擅破解欺骗地形 |
+
+### 舞台二：2D 旅行商路径规划 TSP（4 种算法）
+内置 `中国 22 城实景`、`双环陷阱 (24城)`、`五集群分布 (30城)`、`随机分布 (28城)` —— **左键画布随时加城市，右键已有城市删除**。
+
+| 算法 | 核心可视化亮点 | 适用场景 |
+| :--- | :--- | :--- |
+| **蚁群算法 (ACO)** | 实时金色信息素矩阵热力网 $\tau_{ij}$ 与正反馈收敛 | 路径规划、排班与图组合优化 |
+| **遗传算法 (GA-TSP)** | 顺序交叉 (OX) 合法排列重组 + 2-opt 片段倒位解交叉 | 并行全局组合搜索 |
+| **模拟退火 (SA-TSP)** | 2-opt 随机边翻转（橙色高亮）+ Metropolis 降温 | 实现极简、单步飞快 |
+| **禁忌搜索 (Tabu Search)** | 短期禁忌表锁定近期移动 + 破禁准则刷新最优 | 物流配送 / VRP 工业实战利器 |
+
+### 舞台三：2D 栅格障碍寻路与连续运动规划（4 种算法）
+内置 `经典 U 型凹墙陷阱`、`多通道迷宫`、`S 型连续绕障`、`随机障碍群` —— **鼠标拖拽自由画墙/擦墙，拖拽绿 `S` / 红 `G` 实时移位重算**。
+
+| 算法 | 评估公式 | U 型陷阱 (`38×24`) 实测结果 |
+| :--- | :--- | :--- |
+| **A\* 启发式寻路** | $f(n) = g(n) + w\cdot h(n)$ | 最短路径 `36.21`，仅扩展 **335 格**（比 Dijkstra 节省 **57.8%** 算力） |
+| **Dijkstra 最短路** | $f(n) = g(n)$ | 最短路径 `36.21`，水波式扩散 **794 格** |
+| **贪心最佳优先 (GBFS)** | $f(n) = h(n)$ | 路径 `39.73`（非最优）—— 一头扎进 U 型凹槽后被迫绕远 |
+| **RRT\* 渐近最优采样树** | 连续空间随机树 + 邻域重布线 Rewire | 无需网格，持续重布线拉直路径（机械臂/自动驾驶规划核心） |
+
+---
+
+## 核心特色设计
+
+1. **1 键复现「经典翻车实验室」**：内置 6 个典型调参误区（退火降温过快淬火冻死、PSO 惯性过大过冲震荡、GA 零变异早熟停滞、蚁群挥发过慢死锁劣质环路、GBFS 撞 U 型墙绕远对比 A\*、鱼群视野小于步长瞎撞），点击即可亲眼看到“为什么书上说不能这么调参”。
+2. **双算法 PK 擂台**：任意两个同类算法同场竞技，共享完全一致的地形、城市、障碍与随机种子，实时绘制双色收敛曲线与领先指标。
+3. **KaTeX 数学原理速查卡 + 实时分步解说**：右侧实时用自然语言解说本步算法决策，并附带清晰排版的核心公式、自然灵感、调参指南与优缺点对比，支持一键中/英文切换。
+4. **一键导出可运行 Python / MATLAB 源码**：点击右上角 `</> Code` 或右侧导出按钮，自动生成与当前算法、滑块超参数、目标函数/城市坐标、Seed 完全同步的独立 `.py`（NumPy）或 `.m` 脚本，复制或下载即跑。
+
+---
+
+## 本地开发与自动化验证
+
+```bash
+git clone https://github.com/wu-make/optiviz-lab.git
+cd optiviz-lab
+npm install
+npm run dev
+```
+
+生产构建：
+
+```bash
+npm run build
+```
+
+运行全算法自动化测试（验证全部 8 个连续算法收敛性与随机种子确定性、4 个 TSP 算法路径优化、4 个栅格寻路算法无碰撞与 A\* 最优性定理，并对全部 16 份导出的 Python 脚本执行 `py_compile` 语法检查与真实运行）：
+
+```bash
+node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ server: { middlewareMode: true }, appType: 'custom' }); try { await s.ssrLoadModule('/scripts/verify-all.ts'); } finally { await s.close(); }"
+```
+
+## 开源协议
+
+基于 [MIT License](./LICENSE) 开源，欢迎 Star、Fork 及用于课程演示或数学建模学习。

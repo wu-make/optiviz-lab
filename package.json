@@ -1,0 +1,38 @@
+{
+  "name": "optiviz-lab",
+  "version": "1.0.0",
+  "description": "Interactive 3D & 2D visual laboratory for 13 mainstream metaheuristic, swarm intelligence, and pathfinding algorithms with head-to-head Arena PK and Python/MATLAB code export.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "optimization",
+    "metaheuristics",
+    "swarm-intelligence",
+    "genetic-algorithm",
+    "particle-swarm-optimization",
+    "ant-colony-optimization",
+    "simulated-annealing",
+    "grey-wolf-optimizer",
+    "differential-evolution",
+    "pathfinding",
+    "threejs",
+    "visualization"
+  ],
+  "author": "wu-make",
+  "license": "MIT",
+  "dependencies": {
+    "katex": "^0.16.22",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.7",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
