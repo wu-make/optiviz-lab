@@ -114,8 +114,10 @@ export class TspOptimizer {
 
   // ACO state
   private tau: number[][] = [];
+  private lastAntTours: number[][] = [];
   // GA-TSP population
   private gaPop: Array<{ tour: number[]; len: number }> = [];
+  private lastGaEvent: TspStepSnapshot['gaTspEvent'] = undefined;
   // SA-TSP state
   private saTemp = 1.0;
   private lastAcceptProb = 1.0;
@@ -282,6 +284,7 @@ export class TspOptimizer {
 
     this.currentTour = iterBest.tour;
     this.currentLen = iterBest.len;
+    this.lastAntTours = tours.map((t) => t.tour);
     this.meanLen = lenSum / numAnts;
     this.diversity = Number(Math.min(100, ((this.meanLen - this.bestLen) / Math.max(0.01, this.bestLen)) * 180).toFixed(1));
 
@@ -309,7 +312,7 @@ export class TspOptimizer {
       return a.len <= b.len ? a.tour : b.tour;
     };
 
-    const orderCrossover = (p1: number[], p2: number[]): number[] => {
+    const orderCrossover = (p1: number[], p2: number[]): { child: number[]; cutStart: number; cutEnd: number } => {
       const i = this.rng.int(0, n - 2);
       const j = this.rng.int(i + 1, n - 1);
       const child = new Array<number>(n).fill(-1);
@@ -326,17 +329,39 @@ export class TspOptimizer {
           ptr = (ptr + 1) % n;
         }
       }
-      return child;
+      return { child, cutStart: i, cutEnd: j };
     };
 
     let lenSum = nextPop[0].len + nextPop[1].len;
+    this.lastGaEvent = undefined;
     while (nextPop.length < popSize) {
-      let child = orderCrossover(pickParent(), pickParent());
+      const p1 = pickParent();
+      const p2 = pickParent();
+      const oxRes = orderCrossover(p1, p2);
+      let child = oxRes.child;
+      let mutated = false;
+      let mutA: number | undefined;
+      let mutB: number | undefined;
       if (this.rng.next() < pm) {
         // 2-opt segment inversion mutation
         const a = this.rng.int(0, n - 2);
         const b = this.rng.int(a + 1, n - 1);
         child = twoOptReverse(child, a, b);
+        mutated = true;
+        mutA = a;
+        mutB = b;
+      }
+      if (!this.lastGaEvent) {
+        this.lastGaEvent = {
+          parentA: [...p1],
+          parentB: [...p2],
+          child: [...child],
+          cutStart: oxRes.cutStart,
+          cutEnd: oxRes.cutEnd,
+          mutated,
+          mutA,
+          mutB,
+        };
       }
       const len = this.evalTour(child);
       lenSum += len;
@@ -463,6 +488,15 @@ export class TspOptimizer {
       normTau = this.tau.map((row) => row.map((v) => v / maxT));
     }
 
+    let tabuEdges: Array<[number, number]> | undefined;
+    if (this.algoId === 'ts-tsp') {
+      tabuEdges = [];
+      for (const k of this.tabuMap.keys()) {
+        const [aStr, bStr] = k.split('-');
+        tabuEdges.push([Number(aStr), Number(bStr)]);
+      }
+    }
+
     return {
       iteration: this.iteration,
       nfe: this.nfe,
@@ -473,6 +507,9 @@ export class TspOptimizer {
       meanLength: this.meanLen,
       diversity: this.diversity,
       pheromone: normTau,
+      antTours: this.algoId === 'aco' ? this.lastAntTours : undefined,
+      gaTspEvent: this.algoId === 'ga-tsp' ? this.lastGaEvent : undefined,
+      tabuEdges,
       highlightEdges: this.highlightEdges,
       temperature: this.algoId === 'sa-tsp' ? this.saTemp : undefined,
       acceptProb: this.algoId === 'sa-tsp' ? this.lastAcceptProb : undefined,

@@ -9,7 +9,7 @@
 
 **OptiViz-Lab** is an interactive, zero-install browser workbench for understanding how metaheuristic optimization, swarm intelligence, and pathfinding algorithms actually move, converge, and fail.
 
-Instead of reading dry pseudocode or staring at black-box fitness logs, you can step through every iteration (`Step +1` or `0.25x` slow-motion), inspect mechanistic geometry directly on the canvas (force vectors, thermal halos, pheromone trails, differential triangles), race two algorithms head-to-head in **Arena PK Mode**, trigger 1-click **Failure Modes** to see *why* hyperparameters matter, and export self-contained **Python (NumPy)** or **MATLAB (`.m`)** scripts synced to your exact tuned parameters and random seed.
+Instead of staring at abstract dots or dry code logs, **every algorithm comes alive as its true biological or physical counterpart** at 60 FPS — **real 6-legged ants** crawling out of an ant nest while secreting glowing golden pheromones, **biological organisms undergoing Darwinian selection with a live DNA chromosome crossover & mutation microscope**, **flapping 3D bird flocks (PSO)**, **swimming koi fish (AFSA)**, **striped buzzing honeybees (ABC)**, **bubble-net humpback whales (WOA)**, **hunting wolf packs (GWO)**, a **molten sparking annealing furnace (SA)**, and **autonomous LiDAR rovers** navigating obstacles — all backed by deterministic math kernels and 1-click runnable **Python (NumPy)** / **MATLAB (`.m`)** code export.
 
 ![OptiViz-Lab 3D PSO Landscape Preview](docs/preview.png)
 
@@ -19,22 +19,23 @@ Instead of reading dry pseudocode or staring at black-box fitness logs, you can 
 
 No installation, backend, or API keys required — everything runs locally in your browser:
 
-- **3D Rastrigin · PSO with 3-Force Vectors**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
-- **3D Arena PK · PSO vs Grey Wolf (GWO) on Ackley**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
-- **2D TSP · Ant Colony (ACO) Pheromone Heatmap on China 22 Cities**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
-- **2D Grid Arena · A\* vs Dijkstra on Concave U-Trap**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
+- **3D Rastrigin · PSO Flapping Bird Flock & 3-Force Vectors**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
+- **3D Biology Lab · Genetic Algorithm (GA) Organisms & Live DNA Crossover**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin)
+- **3D Arena PK · Flapping Birds (PSO) vs Hunting Wolves (GWO) on Ackley**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
+- **2D TSP · Real 6-Legged Crawling Ants (ACO) & Ant Nest on China 22 Cities**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
+- **2D Grid Arena · Autonomous Rovers A\* vs Dijkstra on Concave U-Trap**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
 ---
 
 ## Visual Tour
 
-| 3D Arena PK: PSO (Cyan) vs GWO (Rose) on Ackley | 2D TSP: ACO Pheromone Glow on China 22 Cities |
+| Biological GA: Living Organisms + DNA Crossover & Mutation Lab | 2D TSP: 28 Real Crawling Ants Leaving Nest & Secreting Pheromone |
 | :---: | :---: |
-| ![3D Arena PK](docs/arena_3d.png) | ![TSP ACO China 22](docs/tsp_aco.png) |
+| ![Biological GA DNA Lab](docs/ga_bio.png) | ![TSP ACO Crawling Ants](docs/tsp_aco.png) |
 
-| 2D Grid Split Arena: A* (335 expanded) vs Dijkstra (794 expanded) on Concave U-Trap |
-| :---: |
-| ![Grid Split Arena](docs/grid_arena.png) |
+| 3D Arena PK: Flapping Birds (PSO) vs Hunting Wolves (GWO) | 2D Grid Split Arena: Autonomous Rovers A* (335) vs Dijkstra (794) |
+| :---: | :---: |
+| ![3D Arena PK](docs/arena_3d.png) | ![Grid Split Arena](docs/grid_arena.png) |
 
 ---
 

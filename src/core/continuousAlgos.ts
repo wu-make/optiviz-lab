@@ -241,10 +241,19 @@ export class ContinuousOptimizer {
     const sorted = [...this.agents].sort((a, b) => a.fitness - b.fitness);
     const nextPop: Agent2D[] = [];
 
-    // Elitism: preserve top 2 individuals
+    // Elitism: preserve top 2 individuals; record weakest 4 eliminated by natural selection
     for (let e = 0; e < Math.min(2, n); e++) {
       nextPop.push({ ...sorted[e], role: 'elite', trail: [...(sorted[e].trail ?? [])] });
     }
+    const eliminated: Array<[number, number]> = sorted
+      .slice(Math.max(2, n - 4))
+      .map((ag) => [ag.x, ag.y]);
+
+    const encodeChromosome = (x: number, y: number): string => {
+      const qx = Math.max(0, Math.min(63, Math.round(((x - this.lo) / this.span) * 63)));
+      const qy = Math.max(0, Math.min(63, Math.round(((y - this.lo) / this.span) * 63)));
+      return qx.toString(2).padStart(6, '0') + qy.toString(2).padStart(6, '0');
+    };
 
     const tournament = (): Agent2D => {
       const a = this.agents[this.rng.int(0, n - 1)];
@@ -284,11 +293,36 @@ export class ContinuousOptimizer {
         trail: [[p1.x, p1.y], [cx, cy]],
       };
       if (!sampleMicroscope) {
+        const pABits = encodeChromosome(p1.x, p1.y);
+        const pBBits = encodeChromosome(p2.x, p2.y);
+        const cBits = encodeChromosome(cx, cy);
+        const cutIndex = 6;
+        // Identify a bit position that differs from straightforward crossover to highlight mutation
+        let mutBit = -1;
+        if (mutated) {
+          for (let bi = 0; bi < cBits.length; bi++) {
+            const expected = bi < cutIndex ? pABits[bi] : pBBits[bi];
+            if (cBits[bi] !== expected) {
+              mutBit = bi;
+              break;
+            }
+          }
+          if (mutBit === -1) mutBit = 9;
+        }
         sampleMicroscope = {
           parentA: [p1.x, p1.y],
           parentB: [p2.x, p2.y],
           child: [cx, cy],
           mutated,
+          parentABits: pABits,
+          parentBBits: pBBits,
+          childBits: cBits,
+          cutIndex,
+          mutatedBitIndex: mutBit,
+          parentAFit: p1.fitness,
+          parentBFit: p2.fitness,
+          childFit: f,
+          eliminated,
         };
       }
       nextPop.push(child);

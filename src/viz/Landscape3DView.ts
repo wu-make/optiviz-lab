@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { ContinuousStepSnapshot, LandscapeId } from '../types';
+import type { ContinuousAlgoId, ContinuousStepSnapshot, LandscapeId } from '../types';
 import { LANDSCAPES, evaluateLandscape, type CustomBump } from '../core/landscapes';
+import { createBioActor, type AnimatedBioActor } from './BioModels3D';
 
 function heightToColor(t01: number, out: THREE.Color): void {
   const t = Math.max(0, Math.min(1, t01));
-  // Scientific perceptual ramp: deep indigo -> teal -> emerald -> amber -> coral
   if (t < 0.25) {
     out.setRGB(0.08 + t * 0.15, 0.14 + t * 1.4, 0.34 + t * 1.6);
   } else if (t < 0.55) {
@@ -18,6 +18,16 @@ function heightToColor(t01: number, out: THREE.Color): void {
     const u = (t - 0.8) / 0.2;
     out.setRGB(0.95, 0.67 - u * 0.38, 0.14 + u * 0.18);
   }
+}
+
+interface TrackedActor {
+  actor: AnimatedBioActor;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  heading: number;
+  phase: number;
+  hoverLift: number;
+  isSA: boolean;
 }
 
 export class Landscape3DView {
@@ -44,9 +54,16 @@ export class Landscape3DView {
   public terrainTool: 'orbit' | 'pit' | 'peak' = 'orbit';
   public onTerrainBumpAdded?: (bump: CustomBump) => void;
 
-  // Shared reusable geometries/materials to avoid per-frame allocations
-  private readonly sphereGeom = new THREE.SphereGeometry(0.075, 14, 14);
-  private readonly bestGeom = new THREE.OctahedronGeometry(0.12, 0);
+  // Smooth 60 FPS animated bio-actor tracking
+  private trackedActors: TrackedActor[] = [];
+  private prevCoordsA: Array<[number, number]> = [];
+  private prevCoordsB: Array<[number, number]> = [];
+  private interpStartMs = 0;
+  private interpDurationMs = 150;
+  private lastSaTempRatio = 0.8;
+
+  private readonly bestGeom = new THREE.OctahedronGeometry(0.13, 0);
+  private readonly ghostGeom = new THREE.SphereGeometry(0.068, 10, 8);
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -54,7 +71,7 @@ export class Landscape3DView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(container.clientWidth || 760, container.clientHeight || 560);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.1;
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x080d18);
@@ -64,19 +81,19 @@ export class Landscape3DView {
       0.1,
       40
     );
-    this.camera.position.set(5.4, 5.2, 5.8);
+    this.camera.position.set(5.3, 5.1, 5.6);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.target.set(0, 0.7, 0);
-    this.controls.minDistance = 3.2;
+    this.controls.target.set(0, 0.72, 0);
+    this.controls.minDistance = 2.8;
     this.controls.maxDistance = 16;
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 1.15);
-    const dir = new THREE.DirectionalLight(0xffffff, 1.45);
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 1.25);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
     dir.position.set(5, 9, 6);
-    const rim = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    const rim = new THREE.DirectionalLight(0x38bdf8, 0.65);
     rim.position.set(-6, 4, -5);
     this.scene.add(hemi, dir, rim);
 
@@ -99,7 +116,7 @@ export class Landscape3DView {
     const wz = ((y - lo) / span - 0.5) * 2 * this.worldHalf;
     const val = fVal ?? evaluateLandscape(this.landscapeId, x, y, this.bumps);
     const normH = (val - this.minZ) / Math.max(1e-5, this.maxZ - this.minZ);
-    const wy = Math.max(0, Math.min(1.1, normH)) * this.maxWorldHeight;
+    const wy = Math.max(0, Math.min(1.12, normH)) * this.maxWorldHeight;
     return new THREE.Vector3(wx, wy, wz);
   }
 
@@ -107,18 +124,19 @@ export class Landscape3DView {
     const spec = LANDSCAPES[this.landscapeId];
     const [lo, hi] = spec.bounds;
     const span = hi - lo;
-    const x = ((wx / (2 * this.worldHalf)) + 0.5) * span + lo;
-    const y = ((wz / (2 * this.worldHalf)) + 0.5) * span + lo;
+    const x = (wx / (2 * this.worldHalf) + 0.5) * span + lo;
+    const y = (wz / (2 * this.worldHalf) + 0.5) * span + lo;
     return [Math.max(lo, Math.min(hi, x)), Math.max(lo, Math.min(hi, y))];
   }
 
   public rebuildTerrain(landscapeId: LandscapeId, bumps: CustomBump[]): void {
     this.landscapeId = landscapeId;
     this.bumps = bumps;
+    this.prevCoordsA = [];
+    this.prevCoordsB = [];
 
     this.disposeGroup(this.terrainGroup);
     const spec = LANDSCAPES[landscapeId];
-    const [lo, hi] = spec.bounds;
     const seg = 76;
     const geom = new THREE.PlaneGeometry(this.worldHalf * 2, this.worldHalf * 2, seg, seg);
     geom.rotateX(-Math.PI / 2);
@@ -129,9 +147,7 @@ export class Landscape3DView {
     let maxV = -Infinity;
 
     for (let i = 0; i < pos.count; i++) {
-      const wx = pos.getX(i);
-      const wz = pos.getZ(i);
-      const [dx, dy] = this.worldToDomain(wx, wz);
+      const [dx, dy] = this.worldToDomain(pos.getX(i), pos.getZ(i));
       const v = evaluateLandscape(landscapeId, dx, dy, bumps);
       vals[i] = v;
       if (v < minV) minV = v;
@@ -157,14 +173,13 @@ export class Landscape3DView {
 
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.42,
-      metalness: 0.12,
+      roughness: 0.44,
+      metalness: 0.1,
       side: THREE.DoubleSide,
     });
     this.terrainMesh = new THREE.Mesh(geom, mat);
     this.terrainGroup.add(this.terrainMesh);
 
-    // Subtle dark topographic wireframe overlay
     const wire = new THREE.Mesh(
       geom,
       new THREE.MeshBasicMaterial({
@@ -177,7 +192,7 @@ export class Landscape3DView {
     wire.position.y = 0.004;
     this.terrainGroup.add(wire);
 
-    // True analytical global optimum golden beacon (when no custom bumps)
+    // Golden Food/Optimum Beacon at analytical global optimum
     if (bumps.length === 0) {
       const [ox, oy] = spec.globalOpt;
       const optW = this.domainToWorld(ox, oy);
@@ -187,79 +202,111 @@ export class Landscape3DView {
       );
       pillar.position.set(optW.x, optW.y + 1.15, optW.z);
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.14, 0.2, 24),
+        new THREE.RingGeometry(0.15, 0.22, 24),
         new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(optW.x, optW.y + 0.04, optW.z);
       this.terrainGroup.add(pillar, ring);
     }
-
-    // Silence unused variable check for bounds
-    void lo;
-    void hi;
   }
 
-  public updateSnapshots(snapA: ContinuousStepSnapshot, snapB?: ContinuousStepSnapshot | null): void {
+  public updateSnapshots(
+    algoA: ContinuousAlgoId,
+    snapA: ContinuousStepSnapshot,
+    algoB?: ContinuousAlgoId | null,
+    snapB?: ContinuousStepSnapshot | null,
+    stepDurationMs = 150
+  ): void {
     this.disposeGroup(this.agentsGroup, true);
     this.disposeGroup(this.overlayGroup);
+    this.trackedActors = [];
+    this.interpStartMs = performance.now();
+    this.interpDurationMs = Math.max(70, Math.min(480, stepDurationMs));
 
-    this.renderSwarm(snapA, 0x38bdf8, 0x10b981, true);
-    if (snapB) {
-      this.renderSwarm(snapB, 0xf43f5e, 0xf59e0b, false);
+    if (snapA.overlay.saState) {
+      this.lastSaTempRatio = snapA.overlay.saState.temperature / Math.max(0.01, snapA.overlay.saState.t0);
     }
+
+    this.spawnBioSwarm(algoA, snapA, this.prevCoordsA, 0x38bdf8, 0x10b981, true);
+    this.prevCoordsA = snapA.agents.map((a) => [a.x, a.y]);
+
+    if (algoB && snapB) {
+      this.spawnBioSwarm(algoB, snapB, this.prevCoordsB, 0xf43f5e, 0xf59e0b, false);
+      this.prevCoordsB = snapB.agents.map((a) => [a.x, a.y]);
+    } else {
+      this.prevCoordsB = [];
+    }
+
     this.renderMechanisticOverlay(snapA);
   }
 
-  private renderSwarm(
+  private spawnBioSwarm(
+    algoId: ContinuousAlgoId,
     snap: ContinuousStepSnapshot,
+    prevCoords: Array<[number, number]>,
     primaryHex: number,
     bestHex: number,
-    roleColoring: boolean
+    isPrimary: boolean
   ): void {
-    const rolePalette: Record<string, number> = {
-      alpha: 0xfacc15,
-      beta: 0xf97316,
-      delta: 0xa855f7,
-      scout: 0xf43f5e,
-      onlooker: 0x10b981,
-      elite: 0xfacc15,
-      mutated: 0xf472b6,
-      escape: 0xf97316,
-      follow: 0x10b981,
-      swarm: 0xfacc15,
-      forage: 0x38bdf8,
-    };
+    const hoverBase =
+      algoId === 'pso' || algoId === 'abc' ? 0.22 : algoId === 'woa' ? 0.18 : 0.14;
+    const hoverLift = hoverBase + (isPrimary ? 0 : 0.06);
 
     for (let i = 0; i < snap.agents.length; i++) {
       const a = snap.agents[i];
-      const pos = this.domainToWorld(a.x, a.y, a.fitness);
-      pos.y += roleColoring ? 0.085 : 0.125;
+      const toPos = this.domainToWorld(a.x, a.y, a.fitness);
+      toPos.y += hoverLift;
 
-      const colorHex =
-        roleColoring && a.role && rolePalette[a.role] ? rolePalette[a.role] : primaryHex;
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: i === 0 ? 1.15 : 0.6,
-        roughness: 0.2,
+      let fromPos = toPos.clone();
+      if (prevCoords[i]) {
+        fromPos = this.domainToWorld(prevCoords[i][0], prevCoords[i][1]);
+        fromPos.y += hoverLift;
+      }
+
+      // Compute living heading orientation along movement / velocity vector
+      let heading = 0;
+      const moveX = toPos.x - fromPos.x;
+      const moveZ = toPos.z - fromPos.z;
+      if (Math.hypot(moveX, moveZ) > 0.01) {
+        heading = Math.atan2(moveX, moveZ);
+      } else if (a.vx !== undefined && a.vy !== undefined && Math.hypot(a.vx, a.vy) > 1e-4) {
+        heading = Math.atan2(a.vx, a.vy);
+      } else {
+        const bestW = this.domainToWorld(snap.bestX, snap.bestY, snap.bestFitness);
+        heading = Math.atan2(bestW.x - toPos.x, bestW.z - toPos.z);
+      }
+
+      const scaleMult = i === 0 && isPrimary && algoId !== 'sa' ? 1.28 : 1.02;
+      const actor = createBioActor(algoId, primaryHex, isPrimary ? a.role : undefined, scaleMult);
+      actor.root.position.copy(fromPos);
+      actor.root.rotation.y = heading;
+      this.agentsGroup.add(actor.root);
+
+      this.trackedActors.push({
+        actor,
+        fromPos,
+        toPos,
+        heading,
+        phase: i * 1.17 + (isPrimary ? 0 : 3.1),
+        hoverLift,
+        isSA: algoId === 'sa',
       });
-      const m = new THREE.Mesh(this.sphereGeom, mat);
-      m.position.copy(pos);
-      if (i === 0) m.scale.setScalar(1.35);
-      this.agentsGroup.add(m);
 
-      // Render smooth trail for SA or top agents
-      if (a.trail && a.trail.length >= 2 && (snap.agents.length === 1 || i < 10)) {
+      // Smooth trail ribbons for SA or top actors
+      if (a.trail && a.trail.length >= 2 && (snap.agents.length === 1 || i < 8)) {
         const pts = a.trail.map(([tx, ty]) => {
           const p = this.domainToWorld(tx, ty);
-          p.y += 0.06;
+          p.y += 0.07;
           return p;
         });
-        const tGeom = new THREE.BufferGeometry().setFromPoints(pts);
         const tLine = new THREE.Line(
-          tGeom,
-          new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: snap.agents.length === 1 ? 0.9 : 0.45 })
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({
+            color: algoId === 'sa' ? 0xf97316 : primaryHex,
+            transparent: true,
+            opacity: snap.agents.length === 1 ? 0.92 : 0.4,
+          })
         );
         this.overlayGroup.add(tLine);
       }
@@ -267,14 +314,16 @@ export class Landscape3DView {
 
     // Current best marker diamond
     const bestPos = this.domainToWorld(snap.bestX, snap.bestY, snap.bestFitness);
-    bestPos.y += 0.24;
-    const bestMat = new THREE.MeshStandardMaterial({
-      color: bestHex,
-      emissive: bestHex,
-      emissiveIntensity: 1.3,
-      roughness: 0.15,
-    });
-    const bestMesh = new THREE.Mesh(this.bestGeom, bestMat);
+    bestPos.y += 0.32;
+    const bestMesh = new THREE.Mesh(
+      this.bestGeom,
+      new THREE.MeshStandardMaterial({
+        color: bestHex,
+        emissive: bestHex,
+        emissiveIntensity: 1.25,
+        roughness: 0.15,
+      })
+    );
     bestMesh.position.copy(bestPos);
     this.agentsGroup.add(bestMesh);
   }
@@ -289,14 +338,14 @@ export class Landscape3DView {
     if (ov.psoVectors) {
       const { origin, inertia, cognitive, social } = ov.psoVectors;
       const origW = this.domainToWorld(origin[0], origin[1]);
-      origW.y += 0.14;
+      origW.y += 0.25;
       const addVec = (v: [number, number], color: number) => {
-        const vx = v[0] * worldPerDomain * 1.4;
-        const vz = v[1] * worldPerDomain * 1.4;
+        const vx = v[0] * worldPerDomain * 1.45;
+        const vz = v[1] * worldPerDomain * 1.45;
         const len = Math.hypot(vx, vz);
-        if (len < 0.05) return;
+        if (len < 0.06) return;
         const dir = new THREE.Vector3(vx, 0, vz).normalize();
-        const arrow = new THREE.ArrowHelper(dir, origW, Math.min(1.6, len), color, 0.14, 0.08);
+        const arrow = new THREE.ArrowHelper(dir, origW, Math.min(1.65, len), color, 0.16, 0.09);
         this.overlayGroup.add(arrow);
       };
       addVec(inertia, 0x38bdf8);
@@ -304,80 +353,119 @@ export class Landscape3DView {
       addVec(social, 0xfacc15);
     }
 
-    // 2. AFSA Visual Perception Circle & Step Circle
+    // 2. AFSA Water-Ripple Sonar Perception Rings
     if (ov.afsaState) {
       const cW = this.domainToWorld(ov.afsaState.center[0], ov.afsaState.center[1]);
-      const visR = Math.max(0.15, ov.afsaState.visualRadius * worldPerDomain);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(visR - 0.03, visR, 40),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(cW.x, cW.y + 0.12, cW.z);
-      this.overlayGroup.add(ring);
+      const visR = Math.max(0.18, ov.afsaState.visualRadius * worldPerDomain);
+      for (const frac of [1.0, 0.65]) {
+        const r = visR * frac;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(r - 0.032, r, 42),
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: frac === 1.0 ? 0.78 : 0.35,
+          })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(cW.x, cW.y + 0.14, cW.z);
+        this.overlayGroup.add(ring);
+      }
     }
 
-    // 3. GWO Alpha/Beta/Delta Leadership Triangle
+    // 3. GWO Alpha/Beta/Delta Hunting Triangle
     if (ov.gwoLeaders && ov.gwoLeaders.length === 3) {
       const pts = ov.gwoLeaders.map((l) => {
         const p = this.domainToWorld(l.x, l.y);
-        p.y += 0.15;
+        p.y += 0.18;
         return p;
       });
       pts.push(pts[0].clone());
-      const tri = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0xfacc15 })
+      this.overlayGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: 0xfacc15 })
+        )
       );
-      this.overlayGroup.add(tri);
     }
 
-    // 4. DE Differential Vector Triangle (r2->r3 and base->mutant)
+    // 4. DE Differential Vector Triangle
     if (ov.deVector) {
-      const pBase = this.domainToWorld(ov.deVector.base[0], ov.deVector.base[1]).add(new THREE.Vector3(0, 0.14, 0));
-      const pR2 = this.domainToWorld(ov.deVector.r2[0], ov.deVector.r2[1]).add(new THREE.Vector3(0, 0.14, 0));
-      const pR3 = this.domainToWorld(ov.deVector.r3[0], ov.deVector.r3[1]).add(new THREE.Vector3(0, 0.14, 0));
-      const pMut = this.domainToWorld(ov.deVector.mutant[0], ov.deVector.mutant[1]).add(new THREE.Vector3(0, 0.14, 0));
+      const pBase = this.domainToWorld(ov.deVector.base[0], ov.deVector.base[1]).add(new THREE.Vector3(0, 0.18, 0));
+      const pR2 = this.domainToWorld(ov.deVector.r2[0], ov.deVector.r2[1]).add(new THREE.Vector3(0, 0.18, 0));
+      const pR3 = this.domainToWorld(ov.deVector.r3[0], ov.deVector.r3[1]).add(new THREE.Vector3(0, 0.18, 0));
+      const pMut = this.domainToWorld(ov.deVector.mutant[0], ov.deVector.mutant[1]).add(new THREE.Vector3(0, 0.18, 0));
       this.overlayGroup.add(
         new THREE.Line(new THREE.BufferGeometry().setFromPoints([pR3, pR2]), new THREE.LineBasicMaterial({ color: 0xf472b6 })),
         new THREE.Line(new THREE.BufferGeometry().setFromPoints([pBase, pMut]), new THREE.LineBasicMaterial({ color: 0xfacc15 }))
       );
     }
 
-    // 5. SA Thermal Halo + Candidate Jump Line
+    // 5. SA Thermal Halo + Candidate Parabolic Jump Arc
     if (ov.saState && snap.agents[0]) {
       const curW = this.domainToWorld(snap.agents[0].x, snap.agents[0].y);
       const candW = this.domainToWorld(ov.saState.candidate[0], ov.saState.candidate[1]);
       const tRatio = Math.max(0, Math.min(1, ov.saState.temperature / Math.max(0.01, ov.saState.t0)));
-      const haloColor = new THREE.Color().setHSL(0.58 * (1 - tRatio), 0.92, 0.55);
+      const haloColor = new THREE.Color().setHSL(0.58 * (1 - tRatio), 0.95, 0.56);
       const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.18, 0.28 + tRatio * 0.35, 32),
+        new THREE.RingGeometry(0.22, 0.34 + tRatio * 0.42, 36),
         new THREE.MeshBasicMaterial({ color: haloColor, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
       );
       halo.rotation.x = -Math.PI / 2;
       halo.position.set(curW.x, curW.y + 0.12, curW.z);
       this.overlayGroup.add(halo);
 
-      const jumpLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([
-          curW.clone().add(new THREE.Vector3(0, 0.12, 0)),
-          candW.clone().add(new THREE.Vector3(0, 0.12, 0)),
-        ]),
-        new THREE.LineBasicMaterial({ color: ov.saState.accepted ? 0x10b981 : 0xf43f5e })
+      // Curved arc showing uphill thermal leap
+      const mid = curW.clone().lerp(candW, 0.5);
+      mid.y = Math.max(curW.y, candW.y) + 0.45;
+      const curve = new THREE.QuadraticBezierCurve3(
+        curW.clone().add(new THREE.Vector3(0, 0.15, 0)),
+        mid,
+        candW.clone().add(new THREE.Vector3(0, 0.15, 0))
       );
-      this.overlayGroup.add(jumpLine);
+      this.overlayGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(curve.getPoints(16)),
+          new THREE.LineBasicMaterial({ color: ov.saState.accepted ? 0x10b981 : 0xf43f5e })
+        )
+      );
     }
 
-    // 6. GA Parent Crossover & Mutation Microscope lines
+    // 6. GA Biological Breeding Arcs + Eliminated Weakling Ghost Cells
     if (ov.gaMicroscope) {
-      const pA = this.domainToWorld(ov.gaMicroscope.parentA[0], ov.gaMicroscope.parentA[1]).add(new THREE.Vector3(0, 0.14, 0));
-      const pB = this.domainToWorld(ov.gaMicroscope.parentB[0], ov.gaMicroscope.parentB[1]).add(new THREE.Vector3(0, 0.14, 0));
-      const ch = this.domainToWorld(ov.gaMicroscope.child[0], ov.gaMicroscope.child[1]).add(new THREE.Vector3(0, 0.16, 0));
+      const pA = this.domainToWorld(ov.gaMicroscope.parentA[0], ov.gaMicroscope.parentA[1]).add(new THREE.Vector3(0, 0.16, 0));
+      const pB = this.domainToWorld(ov.gaMicroscope.parentB[0], ov.gaMicroscope.parentB[1]).add(new THREE.Vector3(0, 0.16, 0));
+      const ch = this.domainToWorld(ov.gaMicroscope.child[0], ov.gaMicroscope.child[1]).add(new THREE.Vector3(0, 0.18, 0));
       const col = ov.gaMicroscope.mutated ? 0xf472b6 : 0x10b981;
-      this.overlayGroup.add(
-        new THREE.Line(new THREE.BufferGeometry().setFromPoints([pA, ch]), new THREE.LineBasicMaterial({ color: col })),
-        new THREE.Line(new THREE.BufferGeometry().setFromPoints([pB, ch]), new THREE.LineBasicMaterial({ color: col }))
-      );
+
+      const addArc = (from: THREE.Vector3, to: THREE.Vector3, arcCol: number) => {
+        const mid = from.clone().lerp(to, 0.5);
+        mid.y = Math.max(from.y, to.y) + 0.38;
+        const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+        this.overlayGroup.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(curve.getPoints(14)),
+            new THREE.LineBasicMaterial({ color: arcCol })
+          )
+        );
+      };
+      addArc(pA, ch, 0x38bdf8);
+      addArc(pB, ch, col);
+
+      // Translucent faded ghost cells marking natural-selection eliminated weaklings
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: 0x64748b,
+        transparent: true,
+        opacity: 0.32,
+        wireframe: true,
+      });
+      for (const [ex, ey] of ov.gaMicroscope.eliminated) {
+        const gPos = this.domainToWorld(ex, ey);
+        const ghost = new THREE.Mesh(this.ghostGeom, ghostMat);
+        ghost.position.set(gPos.x, gPos.y + 0.1, gPos.z);
+        this.overlayGroup.add(ghost);
+      }
     }
   }
 
@@ -402,7 +490,22 @@ export class Landscape3DView {
     }
   };
 
-  public renderFrame(): void {
+  public renderFrame(nowMs = performance.now()): void {
+    const timeSec = nowMs * 0.001;
+    const rawT = (nowMs - this.interpStartMs) / this.interpDurationMs;
+    const alpha = Math.max(0, Math.min(1, rawT));
+    // Smooth ease-out cubic interpolation for graceful 60 FPS flight/swimming
+    const ease = 1 - Math.pow(1 - alpha, 3);
+
+    for (const item of this.trackedActors) {
+      item.actor.root.position.lerpVectors(item.fromPos, item.toPos, ease);
+      if (item.isSA && alpha < 1) {
+        // Gentle physical thermal hop arc for SA
+        item.actor.root.position.y += Math.sin(alpha * Math.PI) * 0.25;
+      }
+      item.actor.animate(timeSec, item.phase, this.lastSaTempRatio);
+    }
+
     this.controls.enabled = this.terrainTool === 'orbit';
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
@@ -424,7 +527,7 @@ export class Landscape3DView {
   private disposeGroup(group: THREE.Group, keepSharedGeoms = false): void {
     group.traverse((obj) => {
       const m = obj as THREE.Mesh;
-      if (!keepSharedGeoms && m.geometry && m.geometry !== this.sphereGeom && m.geometry !== this.bestGeom) {
+      if (!keepSharedGeoms && m.geometry && m.geometry !== this.bestGeom && m.geometry !== this.ghostGeom) {
         m.geometry.dispose();
       }
       if (Array.isArray(m.material)) m.material.forEach((mt) => mt.dispose());

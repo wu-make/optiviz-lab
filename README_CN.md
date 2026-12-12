@@ -9,7 +9,7 @@
 
 **OptiViz-Lab** 是一个零安装、纯浏览器运行的主流优化与寻路算法交互式可视化实验室，面向算法初学者、数学建模参赛者、高校教学与科研开发。
 
-它不止是“看个动画”——你可以用 **单步步进 (`Step +1`)** 和 **慢放 (`0.25x`)** 逐帧拆解算法内部机制（粒子群三力箭头、退火热力光环与 Metropolis 跳坑概率、鱼群感知视野圈、灰狼 $\alpha\beta\delta$ 包围三角、蚁群发光信息素热图），用 **双算法 PK 擂台** 同屏对比收敛效率，用 **1 键翻车实验室** 直观体会调参失误为什么会失效，最后直接一键导出与当前超参数、地图、随机种子完全同步的 **可运行 Python (NumPy) / MATLAB (`.m`) 源码**。
+它不再只是枯燥的“光点与折线收敛演示”，而是以 **60 FPS 实景仿生/物理演播引擎** 还原每个算法的真实灵感来源——**从蚁巢出发的 28 只六足真实工蚁**沿着路径爬行并分泌金色信息素滴、**带 DNA 染色体剪刀交叉与闪电基因突变显影台的生物遗传演化**、**展翅飞翔的 3D 鸟群 (PSO)**、**摆尾游动的 3D 锦鲤 (AFSA)**、**黄黑条纹振翅蜜蜂 (ABC)**、**吐出上升气泡网的座头鲸 (WOA)**、**头狼 $\alpha\beta\delta$ 围猎狼群 (GWO)**、**飞溅火花的熔融金属退火炉 (SA)**，以及**搭载激光雷达灯束的自动巡检机器人小车**——同时底层依然保持 100% 真实确定性数学内核，支持一键导出 **Python (NumPy) / MATLAB (`.m`)** 可运行源码。
 
 ![OptiViz-Lab 3D 粒子群原理可视化](docs/preview.png)
 
@@ -19,22 +19,23 @@
 
 纯前端静态站点，无需安装环境或注册登录，手机与电脑浏览器均可直开：
 
-- **3D Rastrigin 多峰地形 · 粒子群 (PSO) 三力合成可视化**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
-- **3D 双算法 PK 擂台 · 粒子群 (PSO) vs 灰狼 (GWO) 竞速 Ackley**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
-- **2D TSP 路线规划 · 蚁群算法 (ACO) 中国 22 城信息素热力网**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
-- **2D 栅格障碍寻路 PK · A\* vs Dijkstra 同屏破解 U 型凹墙陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
+- **3D 鸟群实景 · 粒子群 (PSO) 展翅飞行与三力合成**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
+- **3D 生物遗传显微镜 · 遗传算法 (GA) 优胜劣汰 + 实时 DNA 染色体交叉突变**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin)
+- **3D 双算法 PK 擂台 · 飞鸟群 (PSO) vs 灰狼围猎群 (GWO)**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
+- **2D 实景蚁群 · 28 只六足工蚁从蚁巢出发沿中国 22 城分泌信息素觅食**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
+- **2D 栅格巡检 PK · A\* vs Dijkstra 自动小车同屏破解 U 型陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
 ---
 
-## 实机界面一览
+## 实机仿生演播一览
 
-| 3D 双算法 PK：PSO (青) vs 灰狼 GWO (玫红) 同屏竞速 | 2D 中国 22 城 TSP：蚁群信息素金色正反馈网络 |
+| 遗传算法 (GA)：3D 生物生命体淘汰繁衍 + 实时 DNA 染色体交叉突变台 | 蚁群算法 (ACO)：28 只真实六足工蚁从蚁巢出发爬行并分泌金色信息素 |
 | :---: | :---: |
-| ![3D Arena PK](docs/arena_3d.png) | ![TSP ACO 中国22城](docs/tsp_aco.png) |
+| ![遗传算法生物DNA显影台](docs/ga_bio.png) | ![蚁群真实蚂蚁爬行](docs/tsp_aco.png) |
 
-| 2D 栅格分屏 PK：左侧 A* 仅扩展 335 格 vs 右侧 Dijkstra 扩展 794 格（最优路径长度同为 36.21） |
-| :---: |
-| ![栅格分屏对比](docs/grid_arena.png) |
+| 3D 双算法 PK：展翅鸟群 (PSO) vs 头狼围猎群 (GWO) | 2D 栅格分屏 PK：立体障碍墙 + 自动巡检小车 A* (335格) vs Dijkstra (794格) |
+| :---: | :---: |
+| ![3D Arena PK](docs/arena_3d.png) | ![栅格分屏对比](docs/grid_arena.png) |
 
 ---
 

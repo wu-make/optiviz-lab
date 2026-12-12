@@ -73,12 +73,21 @@ export interface ContinuousOverlay {
     r3: [number, number];
     mutant: [number, number];
   };
-  /** GA parent crossover & mutation microscope */
+  /** GA biological parent crossover & DNA chromosome microscope */
   gaMicroscope?: {
     parentA: [number, number];
     parentB: [number, number];
     child: [number, number];
     mutated: boolean;
+    parentABits: string;
+    parentBBits: string;
+    childBits: string;
+    cutIndex: number;
+    mutatedBitIndex: number; // -1 if no mutation
+    parentAFit: number;
+    parentBFit: number;
+    childFit: number;
+    eliminated: Array<[number, number]>;
   };
 }
 
@@ -112,6 +121,21 @@ export interface TspStepSnapshot {
   diversity: number;
   /** NxN normalized pheromone matrix (for ACO glowing trails) */
   pheromone?: number[][];
+  /** Individual ant tours from the latest ACO round so real 6-legged ants crawl along them */
+  antTours?: number[][];
+  /** Live biological chromosome crossover/mutation event for GA-TSP */
+  gaTspEvent?: {
+    parentA: number[];
+    parentB: number[];
+    child: number[];
+    cutStart: number;
+    cutEnd: number;
+    mutated: boolean;
+    mutA?: number;
+    mutB?: number;
+  };
+  /** Currently locked Tabu edges so padlock icons render directly on forbidden links */
+  tabuEdges?: Array<[number, number]>;
   /** Highlighted edges (e.g., 2-opt swapped edges or Tabu edges) */
   highlightEdges?: Array<[number, number]>;
   temperature?: number;

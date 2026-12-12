@@ -44,11 +44,11 @@ export class GridCanvasView {
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.world && this.canvas.style.display !== 'none') {
-      this.render(this.world, this.lastSnapA, this.lastSnapB, this.lastLabelA, this.lastLabelB);
+      this.renderFrame(performance.now());
     }
   };
 
-  public render(
+  public updateData(
     world: GridWorld,
     snapA: GridStepSnapshot | null,
     snapB?: GridStepSnapshot | null,
@@ -61,6 +61,11 @@ export class GridCanvasView {
     this.lastLabelA = labelA;
     this.lastLabelB = labelB;
     this.arenaSplit = Boolean(snapB);
+    this.renderFrame(performance.now());
+  }
+
+  public renderFrame(nowMs: number): void {
+    if (this.canvas.style.display === 'none' || !this.world) return;
 
     const w = this.container.clientWidth || 760;
     const h = Math.max(1, this.container.clientHeight || 560);
@@ -75,13 +80,12 @@ export class GridCanvasView {
     ctx.fillStyle = '#080d18';
     ctx.fillRect(0, 0, w, h);
 
-    if (snapB) {
-      // Side-by-side split Arena view shifted cleanly below top HUD pills!
+    if (this.lastSnapB) {
       const halfW = (w - 24) / 2;
-      this.drawSinglePanel(ctx, world, snapA, 8, 84, halfW, h - 148, '#38bdf8', labelA ?? 'Algo A');
-      this.drawSinglePanel(ctx, world, snapB, halfW + 16, 84, halfW, h - 148, '#f43f5e', labelB ?? 'Algo B');
+      this.drawSinglePanel(ctx, this.world, this.lastSnapA, 8, 84, halfW, h - 148, '#38bdf8', nowMs, this.lastLabelA ?? 'Algo A');
+      this.drawSinglePanel(ctx, this.world, this.lastSnapB, halfW + 16, 84, halfW, h - 148, '#f43f5e', nowMs, this.lastLabelB ?? 'Algo B');
     } else {
-      this.drawSinglePanel(ctx, world, snapA, 16, 74, w - 32, h - 138, '#38bdf8');
+      this.drawSinglePanel(ctx, this.world, this.lastSnapA, 16, 74, w - 32, h - 138, '#38bdf8', nowMs);
     }
   }
 
@@ -94,6 +98,7 @@ export class GridCanvasView {
     pw: number,
     ph: number,
     accent: string,
+    nowMs: number,
     title?: string
   ): void {
     const { cols, rows, walls, start, goal } = world;
@@ -102,6 +107,7 @@ export class GridCanvasView {
     const gridH = cell * rows;
     const gx = ox + (pw - gridW) / 2;
     const gy = oy + (ph - gridH) / 2;
+    const pulse = 0.55 + Math.sin(nowMs * 0.006) * 0.2;
 
     if (title) {
       ctx.font = '700 12px "JetBrains Mono", monospace';
@@ -113,35 +119,43 @@ export class GridCanvasView {
       );
     }
 
-    // Cells
+    // Cells + Beveled 3D Architectural Obstacle Bricks
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const idx = r * cols + c;
         const x = gx + c * cell;
         const y = gy + r * cell;
+        const sz = Math.max(1, cell - 1);
 
         if (walls[idx] === 1) {
+          // Physical raised wall block with top-left highlight & dark mortar seam
           ctx.fillStyle = '#334155';
+          ctx.fillRect(x + 0.5, y + 0.5, sz, sz);
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(x + 0.5, y + 0.5, sz, Math.max(1.5, sz * 0.24));
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(x + 0.5, y + sz - Math.max(1.5, sz * 0.2), sz, Math.max(1.5, sz * 0.2));
         } else if (snap?.cellStates) {
           const st = snap.cellStates[idx];
-          ctx.fillStyle =
-            st === 2
-              ? 'rgba(56, 189, 248, 0.22)'
-              : st === 1
-                ? 'rgba(16, 185, 129, 0.45)'
-                : '#0d1424';
+          if (st === 2) {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.21)';
+          } else if (st === 1) {
+            ctx.fillStyle = `rgba(16, 185, 129, ${(pulse * 0.72).toFixed(2)})`;
+          } else {
+            ctx.fillStyle = '#0d1424';
+          }
+          ctx.fillRect(x + 0.5, y + 0.5, sz, sz);
         } else {
           ctx.fillStyle = '#0d1424';
+          ctx.fillRect(x + 0.5, y + 0.5, sz, sz);
         }
-
-        ctx.fillRect(x + 0.5, y + 0.5, Math.max(1, cell - 1), Math.max(1, cell - 1));
       }
     }
 
-    // RRT* Exploration Tree
+    // RRT* Continuous Exploration Vine / Tree
     if (snap?.rrtNodes && snap.rrtNodes.length > 1) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       for (let i = 1; i < snap.rrtNodes.length; i++) {
         const node = snap.rrtNodes[i];
@@ -151,15 +165,24 @@ export class GridCanvasView {
         ctx.lineTo(gx + node.x * cell, gy + node.y * cell);
       }
       ctx.stroke();
+
+      // Tiny sample joints
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+      for (let i = 1; i < snap.rrtNodes.length; i += 2) {
+        const node = snap.rrtNodes[i];
+        ctx.beginPath();
+        ctx.arc(gx + node.x * cell, gy + node.y * cell, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Optimal Path
+    // Glowing Optimal Route
     if (snap && snap.path.length >= 2) {
       ctx.save();
       ctx.strokeStyle = '#facc15';
       ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 8;
-      ctx.lineWidth = Math.max(2.5, cell * 0.24);
+      ctx.shadowBlur = 9;
+      ctx.lineWidth = Math.max(2.6, cell * 0.24);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -173,25 +196,126 @@ export class GridCanvasView {
       ctx.restore();
     }
 
-    // Start (Emerald) & Goal (Rose) markers
-    const drawMarker = (c: number, r: number, color: string, letter: string) => {
-      const mx = gx + (c + 0.5) * cell;
-      const my = gy + (r + 0.5) * cell;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(mx, my, cell * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#070b14';
-      ctx.font = `700 ${Math.max(9, Math.round(cell * 0.5))}px "JetBrains Mono", monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(letter, mx, my + 0.5);
-      ctx.textAlign = 'start';
-      ctx.textBaseline = 'alphabetic';
-    };
+    // Start Home Base Pad (Emerald) & Target Flag Beacon (Rose)
+    this.drawBaseMarker(ctx, gx + (start[0] + 0.5) * cell, gy + (start[1] + 0.5) * cell, cell, '#10b981', 'S');
+    this.drawFlagMarker(ctx, gx + (goal[0] + 0.5) * cell, gy + (goal[1] + 0.5) * cell, cell);
 
-    drawMarker(start[0], start[1], '#10b981', 'S');
-    drawMarker(goal[0], goal[1], '#f43f5e', 'G');
+    // Living Autonomous Exploration Rover patrolling along the optimal route (or scanning at Start)
+    if (snap && snap.found && snap.path.length >= 2) {
+      const totalSegs = snap.path.length - 1;
+      const tPos = ((nowMs * 0.0022) % totalSegs);
+      const segIdx = Math.floor(tPos);
+      const frac = tPos - segIdx;
+      const p0 = snap.path[segIdx];
+      const p1 = snap.path[Math.min(totalSegs, segIdx + 1)];
+      const rx = gx + (p0[0] + (p1[0] - p0[0]) * frac) * cell;
+      const ry = gy + (p0[1] + (p1[1] - p0[1]) * frac) * cell;
+      const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+      this.drawRover(ctx, rx, ry, ang, cell, accent);
+    } else {
+      // Radar scanner idling at Start ready to deploy
+      const sx = gx + (start[0] + 0.5) * cell;
+      const sy = gy + (start[1] + 0.5) * cell;
+      this.drawRover(ctx, sx, sy, 0, cell, accent);
+    }
+  }
+
+  private drawBaseMarker(
+    ctx: CanvasRenderingContext2D,
+    mx: number,
+    my: number,
+    cell: number,
+    color: string,
+    letter: string
+  ): void {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(mx, my, cell * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#070b14';
+    ctx.font = `700 ${Math.max(9, Math.round(cell * 0.48))}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letter, mx, my + 0.5);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  private drawFlagMarker(ctx: CanvasRenderingContext2D, mx: number, my: number, cell: number): void {
+    const r = cell * 0.44;
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp target flag icon
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(1.3, cell * 0.09);
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.28, my + r * 0.45);
+    ctx.lineTo(mx - r * 0.28, my - r * 0.48);
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.24, my - r * 0.48);
+    ctx.lineTo(mx + r * 0.5, my - r * 0.2);
+    ctx.lineTo(mx - r * 0.24, my + r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /** Draws an autonomous exploration rover with glowing LiDAR dome & forward headlight cone */
+  private drawRover(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number,
+    cell: number,
+    accent: string
+  ): void {
+    const s = Math.max(8, cell * 0.62);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // Forward LiDAR / headlight beam cone
+    const cone = ctx.createLinearGradient(0, 0, s * 2.2, 0);
+    cone.addColorStop(0, 'rgba(250, 204, 21, 0.45)');
+    cone.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.4, 0);
+    ctx.lineTo(s * 2.2, -s * 0.85);
+    ctx.lineTo(s * 2.2, s * 0.85);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dual rover wheels / treads
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-s * 0.52, -s * 0.54, s * 1.04, s * 0.22);
+    ctx.fillRect(-s * 0.52, s * 0.32, s * 1.04, s * 0.22);
+
+    // Rover chassis
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.46, -s * 0.36, s * 0.96, s * 0.72, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing LiDAR sensor turret
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(s * 0.06, 0, s * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   private pointerToCell(e: PointerEvent): [number, number] | null {

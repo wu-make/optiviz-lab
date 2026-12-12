@@ -1,6 +1,6 @@
 # OptiViz-Lab
 
-> Interactive, zero-install browser laboratory for visualizing, comparing, and exporting mainstream optimization, swarm intelligence, and pathfinding algorithms.
+> Interactive, zero-install browser laboratory that brings 13+ optimization and pathfinding algorithms to life at 60 FPS using real biological and physical metaphors (crawling 6-legged ants, biological GA DNA chromosome crossover microscope, flapping 3D birds, swimming koi fish, buzzing honeybees, bubble-net whales, hunting wolf packs, molten annealing furnace, and autonomous LiDAR rovers).
 
 - Live Demo: https://wu-make.github.io/optiviz-lab/
 - Repository: https://github.com/wu-make/optiviz-lab

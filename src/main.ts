@@ -744,12 +744,19 @@ class OptiVizApp {
   }
 
   private renderCurrentStage(): void {
+    const stepMs = this.stage === 'landscape-3d' ? Math.round(250 / this.speed) : 160;
     if (this.stage === 'landscape-3d' && this.snapContA) {
-      this.view3d.updateSnapshots(this.snapContA, this.snapContB);
+      this.view3d.updateSnapshots(
+        this.algoA as ContinuousAlgoId,
+        this.snapContA,
+        this.arenaMode ? (this.algoB as ContinuousAlgoId) : null,
+        this.snapContB,
+        stepMs
+      );
     } else if (this.stage === 'tsp-2d') {
-      this.viewTsp.render(this.cities, this.snapTspA, this.snapTspB);
+      this.viewTsp.updateData(this.algoA as TspAlgoId, this.cities, this.snapTspA, this.snapTspB);
     } else if (this.stage === 'grid-2d') {
-      this.viewGrid.render(
+      this.viewGrid.updateData(
         this.gridWorld,
         this.snapGridA,
         this.snapGridB,
@@ -762,6 +769,7 @@ class OptiVizApp {
   private updateHUD(): void {
     const hud = document.getElementById('hud-metrics')!;
     const mech = document.getElementById('hud-mechanism')!;
+    const bioWidget = document.getElementById('bio-stage-widget')!;
     const narrationEl = document.getElementById('narration-box')!;
     const t = TEXT[this.lang];
 
@@ -770,6 +778,8 @@ class OptiVizApp {
 
     mech.classList.add('hidden');
     mech.innerHTML = '';
+    bioWidget.classList.add('hidden');
+    bioWidget.innerHTML = '';
 
     if (this.stage === 'landscape-3d' && this.snapContA) {
       const s = this.snapContA;
@@ -797,12 +807,12 @@ class OptiVizApp {
           pill(t.nfeLabel, String(s.nfe));
       }
 
-      // Live Mechanistic Overlay Inspector Pill
+      // Live Mechanistic Overlay Inspector Pill + Bio-Metaphor Stage Widget
       const ov = s.overlay;
       if (ov.psoVectors) {
         mech.classList.remove('hidden');
         mech.innerHTML =
-          `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>${this.lang === 'zh' ? '惯性 w·v' : 'Inertia'}</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>${this.lang === 'zh' ? '🐦 飞鸟惯性 w·v' : '🐦 Inertia'}</span>` +
           `<span class="mech-tag"><span class="mech-dot" style="background:#10b981"></span>pBest</span>` +
           `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>gBest</span>`;
       } else if (ov.saState) {
@@ -810,30 +820,95 @@ class OptiVizApp {
         const st = ov.saState;
         const badgeCol = st.accepted ? '#10b981' : '#f43f5e';
         const statusTxt = !st.wasWorse
-          ? this.lang === 'zh' ? '更优接受' : 'IMPROVED'
+          ? this.lang === 'zh' ? '更优落谷' : 'IMPROVED'
           : st.accepted
-            ? this.lang === 'zh' ? '跳坑接受!' : 'UPHILL ACCEPTED!'
+            ? this.lang === 'zh' ? '🔥 热能跳坑成功!' : '🔥 UPHILL ESCAPE!'
             : this.lang === 'zh' ? '掷骰拒绝' : 'REJECTED';
         mech.innerHTML = `<span>T = ${st.temperature.toFixed(2)}</span><span>ΔE = ${st.deltaE >= 0 ? '+' : ''}${st.deltaE.toFixed(2)}</span><span>P = ${(st.acceptProb * 100).toFixed(1)}%</span><span style="color:${badgeCol};font-weight:700">${statusTxt}</span>`;
+
+        // Live Metallurgical Furnace Gauge Widget
+        const pct = Math.max(3, Math.min(100, (st.temperature / Math.max(0.01, st.t0)) * 100));
+        const phaseTxt =
+          pct > 55
+            ? this.lang === 'zh' ? '熔融高温期：原子剧烈跃动，高概率翻越山脊' : 'Molten High-T: Vigorous jumps across ridges'
+            : pct > 18
+              ? this.lang === 'zh' ? '退火降温期：逐步收敛到深谷' : 'Annealing: Settling into deep basins'
+              : this.lang === 'zh' ? '结晶凝固期：低能量稳态微调' : 'Crystallizing: Fine-tuning crystal minimum';
+        bioWidget.classList.remove('hidden');
+        bioWidget.innerHTML = `
+          <div class="bio-widget-head">
+            <span>🔥 ${this.lang === 'zh' ? '金属退火熔炉实时热力学' : 'Metallurgical Annealing Furnace'}</span>
+            <span class="bio-widget-sub">${phaseTxt}</span>
+          </div>
+          <div class="furnace-bar-wrap"><div class="furnace-bar-fill" style="width:${pct.toFixed(1)}%"></div></div>
+          <div class="furnace-meta">
+            <span>T = ${st.temperature.toFixed(2)} / ${st.t0.toFixed(0)}</span>
+            <span>Metropolis P = exp(-ΔE/T) = ${(st.acceptProb * 100).toFixed(1)}%</span>
+            <span style="color:${badgeCol};font-weight:700">${statusTxt}</span>
+          </div>
+        `;
       } else if (ov.afsaState) {
         mech.classList.remove('hidden');
-        mech.innerHTML = `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>Visual=${ov.afsaState.visualRadius.toFixed(2)}</span><span>Fish #0: <b>${ov.afsaState.behavior.toUpperCase()}</b></span>`;
+        mech.innerHTML = `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>🐟 Visual=${ov.afsaState.visualRadius.toFixed(2)}</span><span>${this.lang === 'zh' ? '0号鱼行为' : 'Fish #0'}: <b>${ov.afsaState.behavior.toUpperCase()}</b></span>`;
       } else if (ov.gwoLeaders) {
         mech.classList.remove('hidden');
         mech.innerHTML =
-          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>α</span>` +
-          `<span class="mech-tag"><span class="mech-dot" style="background:#f97316"></span>β</span>` +
-          `<span class="mech-tag"><span class="mech-dot" style="background:#a855f7"></span>δ</span>`;
+          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>🐺 头狼 α</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f97316"></span>副狼 β</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#a855f7"></span>哨狼 δ</span>`;
       } else if (ov.deVector) {
         mech.classList.remove('hidden');
         mech.innerHTML =
           `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>x_r2 - x_r3</span>` +
           `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>x_r1 + F·Δ</span>`;
       } else if (ov.gaMicroscope) {
+        const gm = ov.gaMicroscope;
         mech.classList.remove('hidden');
         mech.innerHTML =
-          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '精英 Elite' : 'Elite'}</span>` +
-          `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>${ov.gaMicroscope.mutated ? (this.lang === 'zh' ? '交叉+变异' : 'Cross+Mut') : (this.lang === 'zh' ? '基因交叉' : 'Crossover')}</span>`;
+          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '👑 精英存活' : '👑 Elite'}</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#64748b"></span>${this.lang === 'zh' ? '💀 自然淘汰' : '💀 Eliminated'}</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>${gm.mutated ? (this.lang === 'zh' ? '⚡ 基因突变' : '⚡ Mutated') : (this.lang === 'zh' ? '🧬 染色体交叉' : '🧬 Crossover')}</span>`;
+
+        // Live Biological Genetics DNA Double-Chromosome Lab Panel!
+        const renderStrand = (bits: string, mode: 'pA' | 'pB' | 'child') => {
+          let html = '';
+          for (let i = 0; i < bits.length; i++) {
+            if (i === gm.cutIndex) html += `<span class="dna-cut">✂</span>`;
+            let cls = 'dna-bit-dim';
+            if (mode === 'pA') cls = i < gm.cutIndex ? 'dna-bit-a' : 'dna-bit-dim';
+            else if (mode === 'pB') cls = i >= gm.cutIndex ? 'dna-bit-b' : 'dna-bit-dim';
+            else {
+              cls = i === gm.mutatedBitIndex ? 'dna-bit-mut' : i < gm.cutIndex ? 'dna-bit-a' : 'dna-bit-b';
+            }
+            html += `<span class="dna-bit ${cls}">${bits[i]}</span>`;
+          }
+          return html;
+        };
+
+        bioWidget.classList.remove('hidden');
+        bioWidget.innerHTML = `
+          <div class="bio-widget-head">
+            <span>🧬 ${this.lang === 'zh' ? '生物遗传演进显微镜 · 适者生存 → 染色体交叉 → 基因突变' : 'Biological Genetics Microscope · Selection → DNA Crossover → Mutation'}</span>
+            <span class="bio-widget-sub">${gm.mutated ? (this.lang === 'zh' ? '⚡ 本代触发基因突变!' : '⚡ Gene Mutation Fired!') : (this.lang === 'zh' ? '双亲基因拼接繁衍' : 'Parental DNA Splicing')}</span>
+          </div>
+          <div class="dna-rows">
+            <div class="dna-row">
+              <span class="dna-label">${this.lang === 'zh' ? '父代染色体 P1' : 'Parent 1 DNA'}</span>
+              <div class="dna-strand">${renderStrand(gm.parentABits, 'pA')}</div>
+              <span class="dna-fit-tag">f=${gm.parentAFit.toFixed(2)}</span>
+            </div>
+            <div class="dna-row">
+              <span class="dna-label">${this.lang === 'zh' ? '母代染色体 P2' : 'Parent 2 DNA'}</span>
+              <div class="dna-strand">${renderStrand(gm.parentBBits, 'pB')}</div>
+              <span class="dna-fit-tag">f=${gm.parentBFit.toFixed(2)}</span>
+            </div>
+            <div class="dna-row">
+              <span class="dna-label" style="color:#38bdf8;font-weight:700">${this.lang === 'zh' ? '新生子代 DNA' : 'Offspring DNA'}</span>
+              <div class="dna-strand">${renderStrand(gm.childBits, 'child')}</div>
+              <span class="dna-fit-tag" style="color:#10b981;font-weight:700">f=${gm.childFit.toFixed(2)}</span>
+            </div>
+          </div>
+        `;
       }
     } else if (this.stage === 'tsp-2d' && this.snapTspA) {
       const s = this.snapTspA;
@@ -858,8 +933,17 @@ class OptiVizApp {
       if (this.algoA === 'aco') {
         mech.classList.remove('hidden');
         mech.innerHTML =
-          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '金色辉光 = 信息素浓度 τ' : 'Gold Glow = Pheromone τ'}</span>` +
-          `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>${this.lang === 'zh' ? '青色 = 最优回路' : 'Cyan = Best Tour'}</span>`;
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f97316"></span>${this.lang === 'zh' ? '🐜 实景工蚁觅食' : '🐜 Foraging Ants'}</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '金色信息素正反馈' : 'Gold Pheromone'}</span>`;
+      } else if (this.algoA === 'ga-tsp') {
+        mech.classList.remove('hidden');
+        mech.innerHTML =
+          `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>${this.lang === 'zh' ? '🧬 染色体顺序交叉(OX)' : '🧬 Order Crossover'}</span>` +
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>${this.lang === 'zh' ? '⚡ 2-opt 倒位变异' : '⚡ 2-opt Inversion'}</span>`;
+      } else if (this.algoA === 'ts-tsp') {
+        mech.classList.remove('hidden');
+        mech.innerHTML =
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f43f5e"></span>${this.lang === 'zh' ? '⊘ 红锁 = 禁忌边锁定' : '⊘ Red Lock = Tabu Edge'}</span>`;
       }
     } else if (this.stage === 'grid-2d' && this.snapGridA) {
       const s = this.snapGridA;
@@ -902,7 +986,7 @@ class OptiVizApp {
 
   private loop = (now: number): void => {
     if (this.playing) {
-      const baseMs = this.stage === 'grid-2d' ? 45 : this.stage === 'tsp-2d' ? 110 : 120;
+      const baseMs = this.stage === 'grid-2d' ? 50 : this.stage === 'tsp-2d' ? 280 : 250;
       const interval = baseMs / this.speed;
       if (now - this.lastStepTime >= interval) {
         this.lastStepTime = now;
@@ -916,8 +1000,13 @@ class OptiVizApp {
       }
     }
 
+    // Continuous 60 FPS living bio/physics animation across all 3 stages!
     if (this.stage === 'landscape-3d') {
-      this.view3d.renderFrame();
+      this.view3d.renderFrame(now);
+    } else if (this.stage === 'tsp-2d') {
+      this.viewTsp.renderFrame(now, this.playing);
+    } else if (this.stage === 'grid-2d') {
+      this.viewGrid.renderFrame(now);
     }
     requestAnimationFrame(this.loop);
   };

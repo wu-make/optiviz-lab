@@ -1,12 +1,36 @@
-import type { CityNode, TspStepSnapshot } from '../types';
+import type { CityNode, TspAlgoId, TspStepSnapshot } from '../types';
+
+interface CrawlingAnt {
+  tour: number[];
+  segIndex: number;
+  segT: number;
+  speed: number;
+  legPhase: number;
+  carryingFood: boolean;
+}
+
+interface ForgeSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
 
 export class TspCanvasView {
   public readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private container: HTMLElement;
+
+  private algoId: TspAlgoId = 'aco';
   private cities: CityNode[] = [];
   private lastSnapA: TspStepSnapshot | null = null;
   private lastSnapB: TspStepSnapshot | null = null;
+
+  // Living 60 FPS animated colony & forge sparks
+  private ants: CrawlingAnt[] = [];
+  private sparks: ForgeSpark[] = [];
+  private lastAnimMs = performance.now();
 
   public onAddCity?: (x: number, y: number) => void;
   public onRemoveCity?: (index: number) => void;
@@ -37,18 +61,95 @@ export class TspCanvasView {
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.cities.length > 0 && this.canvas.style.display !== 'none') {
-      this.render(this.cities, this.lastSnapA, this.lastSnapB);
+      this.renderFrame(performance.now());
     }
   };
 
-  public render(
+  /** Called whenever a discrete solver step occurs (updates real ant routes & forge sparks) */
+  public updateData(
+    algoId: TspAlgoId,
     cities: CityNode[],
     snapA: TspStepSnapshot | null,
     snapB?: TspStepSnapshot | null
   ): void {
+    const resetColony = this.algoId !== algoId || this.cities.length !== cities.length || (snapA?.iteration ?? 0) === 0;
+    this.algoId = algoId;
     this.cities = cities;
     this.lastSnapA = snapA;
     this.lastSnapB = snapB ?? null;
+
+    if (algoId === 'aco' && snapA) {
+      const tours = snapA.antTours && snapA.antTours.length > 0 ? snapA.antTours : [snapA.bestTour];
+      const count = Math.min(28, Math.max(14, tours.length));
+      if (resetColony || this.ants.length !== count) {
+        this.ants = Array.from({ length: count }, (_, i) => {
+          const tour = tours[i % tours.length] ?? snapA.bestTour;
+          const n = Math.max(1, tour.length);
+          // Evenly stagger initial positions across edges so colony looks immediately bustling
+          const totalPos = (i / count) * n;
+          return {
+            tour: [...tour],
+            segIndex: Math.floor(totalPos) % n,
+            segT: totalPos - Math.floor(totalPos),
+            speed: 1.55 + (i % 5) * 0.22,
+            legPhase: i * 1.3,
+            carryingFood: i % 2 === 0,
+          };
+        });
+      } else {
+        // Seamlessly update each ant's route to follow latest ACO pheromone decisions
+        for (let i = 0; i < this.ants.length; i++) {
+          const nextTour = tours[i % tours.length];
+          if (nextTour && nextTour.length === cities.length) {
+            this.ants[i].tour = [...nextTour];
+          }
+        }
+      }
+    } else if (algoId !== 'aco') {
+      this.ants = [];
+    }
+
+    // Spawn glowing molten sparks when SA-TSP accepts a 2-opt forge swap
+    if (algoId === 'sa-tsp' && snapA?.highlightEdges && snapA.highlightEdges.length > 0) {
+      const w = this.container.clientWidth || 760;
+      const h = Math.max(1, this.container.clientHeight || 560);
+      const toPx = this.makeMapper(w, h);
+      for (const [u, v] of snapA.highlightEdges) {
+        if (!cities[u] || !cities[v]) continue;
+        const [x1, y1] = toPx(cities[u]);
+        const [x2, y2] = toPx(cities[v]);
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        for (let s = 0; s < 6; s++) {
+          const ang = (s / 6) * Math.PI * 2 + Math.random();
+          const spd = 28 + Math.random() * 65;
+          this.sparks.push({ x: mx, y: my, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.0 });
+        }
+      }
+      if (this.sparks.length > 70) this.sparks.splice(0, this.sparks.length - 70);
+    }
+
+    this.renderFrame(performance.now());
+  }
+
+  private makeMapper(w: number, h: number): (c: CityNode) => [number, number] {
+    const hasDnaBar = this.algoId === 'ga-tsp' && Boolean(this.lastSnapA?.gaTspEvent);
+    const padX = 32;
+    const padTop = 76;
+    const padBot = hasDnaBar ? 156 : 72;
+    return (c: CityNode) => [
+      padX + c.x * Math.max(10, w - padX * 2),
+      padTop + c.y * Math.max(10, h - padTop - padBot),
+    ];
+  }
+
+  /** Continuous 60 FPS frame renderer so ants actually crawl, legs move, pheromones pulse */
+  public renderFrame(nowMs: number, animateMotion = true): void {
+    if (this.canvas.style.display === 'none' || this.cities.length === 0) return;
+
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastAnimMs) * 0.001));
+    this.lastAnimMs = nowMs;
+
     const w = this.container.clientWidth || 760;
     const h = Math.max(1, this.container.clientHeight || 560);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -59,44 +160,66 @@ export class TspCanvasView {
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Deep slate map background + fine cartographic grid
-    ctx.fillStyle = '#080d18';
+    const snapA = this.lastSnapA;
+    const snapB = this.lastSnapB;
+    const cities = this.cities;
+    const toPx = this.makeMapper(w, h);
+
+    // 1. Atmospheric background tailored to metaphor (warm earthy soil for ACO, forge tint for SA, lab dark otherwise)
+    if (this.algoId === 'aco') {
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      bg.addColorStop(0, '#131722');
+      bg.addColorStop(1, '#080c14');
+      ctx.fillStyle = bg;
+    } else if (this.algoId === 'sa-tsp' && snapA?.temperature !== undefined) {
+      const heat = Math.min(1, snapA.temperature / 0.35);
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+      bg.addColorStop(0, `rgba(${Math.round(28 + heat * 45)}, ${Math.round(16 + heat * 12)}, 22, 1)`);
+      bg.addColorStop(1, '#080d18');
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = '#080d18';
+    }
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+    // Subtle cartographic grid
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.22)';
     ctx.lineWidth = 1;
-    const step = 44;
+    const gridStep = 44;
     ctx.beginPath();
-    for (let x = step; x < w; x += step) {
+    for (let x = gridStep; x < w; x += gridStep) {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
     }
-    for (let y = step; y < h; y += step) {
+    for (let y = gridStep; y < h; y += gridStep) {
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
     }
     ctx.stroke();
 
-    const padX = 28;
-    const padTop = 74;
-    const padBot = 68;
-    const toPx = (c: CityNode): [number, number] => [
-      padX + c.x * (w - padX * 2),
-      padTop + c.y * (h - padTop - padBot),
-    ];
-
-    // 1. ACO Pheromone glowing network heatmap
+    // 2. ACO Pheromone glowing scent highway (golden amber organic glow)
     if (snapA?.pheromone) {
       const tau = snapA.pheromone;
       const n = cities.length;
+      const pulse = 0.92 + Math.sin(nowMs * 0.004) * 0.08;
       for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
           const strength = tau[i]?.[j] ?? 0;
-          if (strength < 0.08) continue;
+          if (strength < 0.06) continue;
           const [x1, y1] = toPx(cities[i]);
           const [x2, y2] = toPx(cities[j]);
-          ctx.strokeStyle = `rgba(250, 204, 21, ${(strength * 0.72).toFixed(3)})`;
-          ctx.lineWidth = 0.8 + strength * 5.2;
+          // Outer soft scent diffusion halo
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(strength * 0.28 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 4 + strength * 11;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          // Core bright pheromone trail
+          ctx.strokeStyle = `rgba(253, 224, 71, ${(strength * 0.78).toFixed(3)})`;
+          ctx.lineWidth = 1.0 + strength * 4.2;
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
@@ -105,34 +228,71 @@ export class TspCanvasView {
       }
     }
 
-    // 2. Arena Opponent B best tour (dashed rose)
+    // 3. Arena Opponent B best tour (dashed rose)
     if (snapB && snapB.bestTour.length > 1) {
       ctx.save();
       ctx.setLineDash([7, 6]);
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.88)';
       ctx.lineWidth = 2.6;
       this.strokeTour(ctx, cities, snapB.bestTour, toPx);
       ctx.restore();
     }
 
-    // 3. Primary Algo A current tour (faint) & best tour (glowing cyan)
-    if (snapA && snapA.currentTour.length > 1) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    // 4. Primary Algo A current tour & best tour
+    if (snapA && snapA.currentTour.length > 1 && this.algoId !== 'aco') {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.26)';
       ctx.lineWidth = 1.4;
       this.strokeTour(ctx, cities, snapA.currentTour, toPx);
     }
 
     if (snapA && snapA.bestTour.length > 1) {
       ctx.save();
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 10;
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 3.0;
+      let tourColor = '#38bdf8';
+      if (this.algoId === 'sa-tsp' && snapA.temperature !== undefined) {
+        const heat = Math.min(1, snapA.temperature / 0.35);
+        tourColor = heat > 0.45 ? '#fb923c' : '#38bdf8';
+      }
+      ctx.shadowColor = tourColor;
+      ctx.shadowBlur = this.algoId === 'aco' ? 6 : 10;
+      ctx.strokeStyle = this.algoId === 'aco' ? 'rgba(56, 189, 248, 0.65)' : tourColor;
+      ctx.lineWidth = this.algoId === 'aco' ? 2.2 : 3.0;
       this.strokeTour(ctx, cities, snapA.bestTour, toPx);
       ctx.restore();
     }
 
-    // 4. Highlight swapped 2-opt or Tabu locked edges
+    // 5. Tabu Search locked edges with real crimson prohibition badges
+    if (this.algoId === 'ts-tsp' && snapA?.tabuEdges) {
+      for (const [a, b] of snapA.tabuEdges.slice(0, 10)) {
+        if (!cities[a] || !cities[b]) continue;
+        const [x1, y1] = toPx(cities[a]);
+        const [x2, y2] = toPx(cities[b]);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.arc(mx, my, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fca5a5';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(mx - 4, my - 4);
+        ctx.lineTo(mx + 4, my + 4);
+        ctx.stroke();
+      }
+    }
+
+    // 6. Highlight freshly swapped 2-opt edges + molten sparks
     if (snapA?.highlightEdges) {
       ctx.strokeStyle = '#f59e0b';
       ctx.lineWidth = 3.5;
@@ -147,22 +307,280 @@ export class TspCanvasView {
       }
     }
 
-    // 5. Render City Nodes & Labels
+    if (this.sparks.length > 0) {
+      for (let i = this.sparks.length - 1; i >= 0; i--) {
+        const sp = this.sparks[i];
+        if (animateMotion) {
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.life -= dt * 1.9;
+        }
+        if (sp.life <= 0) {
+          this.sparks.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(253, 224, 71, ${sp.life.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 2.5 * sp.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 7. Render Cities (Ant Nest mound + Sugar/Food Stations in ACO mode!)
     ctx.font = '600 11px "Inter", "PingFang SC", sans-serif';
     cities.forEach((city, idx) => {
       const [cx, cy] = toPx(city);
-      ctx.fillStyle = idx === 0 ? '#10b981' : '#f8fafc';
-      ctx.beginPath();
-      ctx.arc(cx, cy, idx === 0 ? 6.5 : 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      if (this.algoId === 'aco' && idx === 0) {
+        // Organic Ant Nest Mound (蚁巢)
+        const nestGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 22);
+        nestGlow.addColorStop(0, 'rgba(217, 119, 6, 0.72)');
+        nestGlow.addColorStop(0.55, 'rgba(146, 64, 14, 0.35)');
+        nestGlow.addColorStop(1, 'rgba(146, 64, 14, 0)');
+        ctx.fillStyle = nestGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.fill();
 
-      const label = city.name ?? String(idx + 1);
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
-      ctx.fillText(label, cx + 8, cy + 4);
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Burrow entrance hole
+        ctx.fillStyle = '#1c1008';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (this.algoId === 'aco') {
+        // Golden Food / Sugar Station
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = idx === 0 ? '#10b981' : '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(cx, cy, idx === 0 ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      const label =
+        this.algoId === 'aco' && idx === 0
+          ? `${city.name ?? '1'} (蚁巢)`
+          : (city.name ?? String(idx + 1));
+      ctx.fillStyle = idx === 0 && this.algoId === 'aco' ? '#fde68a' : 'rgba(226, 232, 240, 0.92)';
+      ctx.fillText(label, cx + 10, cy + 4);
     });
+
+    // 8. REAL 6-LEGGED CRAWLING ANTS WITH ANTENNAE & PHEROMONE DROPLETS!
+    if (this.algoId === 'aco' && this.ants.length > 0) {
+      for (const ant of this.ants) {
+        const n = ant.tour.length;
+        if (n < 2) continue;
+
+        if (animateMotion) {
+          const u = ant.tour[ant.segIndex % n];
+          const v = ant.tour[(ant.segIndex + 1) % n];
+          if (cities[u] && cities[v]) {
+            const [x1, y1] = toPx(cities[u]);
+            const [x2, y2] = toPx(cities[v]);
+            const edgePx = Math.max(20, Math.hypot(x2 - x1, y2 - y1));
+            // Real physical crawling speed (~115 px/sec along actual roads)
+            ant.segT += ((ant.speed * 68) / edgePx) * dt;
+            ant.legPhase += dt * 26;
+            if (ant.segT >= 1) {
+              ant.segT -= 1;
+              ant.segIndex = (ant.segIndex + 1) % n;
+              if (ant.tour[ant.segIndex] === 0) ant.carryingFood = !ant.carryingFood;
+            }
+          }
+        }
+
+        const u = ant.tour[ant.segIndex % n];
+        const v = ant.tour[(ant.segIndex + 1) % n];
+        if (!cities[u] || !cities[v]) continue;
+        const [x1, y1] = toPx(cities[u]);
+        const [x2, y2] = toPx(cities[v]);
+        const ax = x1 + (x2 - x1) * ant.segT;
+        const ay = y1 + (y2 - y1) * ant.segT;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+
+        // Fresh pheromone droplets secreted directly behind the crawling ant
+        for (let d = 1; d <= 3; d++) {
+          const dx = ax - Math.cos(ang) * (d * 5.5);
+          const dy = ay - Math.sin(ang) * (d * 5.5);
+          ctx.fillStyle = `rgba(250, 204, 21, ${(0.55 - d * 0.14).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.2 - d * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        this.drawArticulatedAnt(ctx, ax, ay, ang, ant.legPhase, ant.carryingFood);
+      }
+    }
+
+    // 9. GA-TSP Biological DNA Chromosome Order-Crossover Ribbon!
+    if (this.algoId === 'ga-tsp' && snapA?.gaTspEvent) {
+      this.drawGaChromosomeStrip(ctx, w, h, snapA.gaTspEvent);
+    }
+  }
+
+  /** Draws an unmistakable, top-down articulated 6-legged ant with wiggling antennae & food crumb */
+  private drawArticulatedAnt(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number,
+    phase: number,
+    carryingFood: boolean
+  ): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // 6 alternating articulated walking legs
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 1.25;
+    const legOffsets = [-2.5, 0.2, 2.8];
+    for (let i = 0; i < 3; i++) {
+      const lx = legOffsets[i];
+      const swing = Math.sin(phase + i * 2.1) * 2.2;
+      // Left leg
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx - 1 + swing, -6.5);
+      ctx.stroke();
+      // Right leg
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx - 1 - swing, 6.5);
+      ctx.stroke();
+    }
+
+    // 2 curved sniffing antennae in front of head
+    const antWig = Math.sin(phase * 0.8) * 1.4;
+    ctx.strokeStyle = '#fdba74';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(5.8, -1.0);
+    ctx.quadraticCurveTo(9.5, -4.5 + antWig, 11.8, -3.5 + antWig);
+    ctx.moveTo(5.8, 1.0);
+    ctx.quadraticCurveTo(9.5, 4.5 - antWig, 11.8, 3.5 - antWig);
+    ctx.stroke();
+
+    // 3 biological segments: Gaster (abdomen) + Thorax + Head
+    ctx.fillStyle = '#ea580c';
+    ctx.strokeStyle = '#1c0a00';
+    ctx.lineWidth = 0.9;
+
+    // Abdomen (back)
+    ctx.beginPath();
+    ctx.ellipse(-5.2, 0, 3.8, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Thorax (middle)
+    ctx.fillStyle = '#c2410c';
+    ctx.beginPath();
+    ctx.ellipse(0.4, 0, 2.6, 1.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Head (front)
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.ellipse(5.0, 0, 2.3, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tiny golden food/sugar crumb carried in mandibles
+    if (carryingFood) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(8.2, 0, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /** Renders a crisp Biological DNA Order-Crossover Chromosome Panel right on the GA-TSP stage */
+  private drawGaChromosomeStrip(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    ev: NonNullable<TspStepSnapshot['gaTspEvent']>
+  ): void {
+    const boxW = Math.min(w - 28, 690);
+    const boxH = 82;
+    const bx = (w - boxW) * 0.5;
+    const by = h - 148;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.9)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    const maxGenes = Math.min(ev.child.length, 16);
+    const leftPad = bx + 68;
+    const availW = boxW - 84;
+    const cellW = Math.min(34, availW / Math.max(1, maxGenes));
+
+    const drawRow = (label: string, genes: number[], y: number, highlightWindow: boolean, isChild: boolean) => {
+      ctx.font = '600 10px "JetBrains Mono", "PingFang SC", sans-serif';
+      ctx.fillStyle = isChild ? '#38bdf8' : '#94a3b8';
+      ctx.fillText(label, bx + 10, y + 11);
+
+      for (let i = 0; i < maxGenes; i++) {
+        const g = genes[i];
+        const gx = leftPad + i * cellW;
+        const inCut = i >= ev.cutStart && i <= ev.cutEnd;
+        const hue = (g * 47) % 360;
+
+        ctx.fillStyle = `hsla(${hue}, 78%, 48%, ${inCut ? 0.95 : 0.45})`;
+        ctx.beginPath();
+        ctx.roundRect(gx + 1, y, cellW - 3, 15, 3);
+        ctx.fill();
+
+        if (highlightWindow && inCut) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (isChild && ev.mutated && ev.mutA !== undefined && ev.mutB !== undefined && i >= ev.mutA && i <= ev.mutB) {
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#fff';
+        ctx.font = '700 9.5px "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(g + 1), gx + cellW * 0.5, y + 11);
+        ctx.textAlign = 'start';
+      }
+    };
+
+    drawRow('父代 P1', ev.parentA, by + 9, true, false);
+    drawRow('母代 P2', ev.parentB, by + 33, false, false);
+    drawRow(ev.mutated ? '子代 ⚡变异' : '子代 交叉', ev.child, by + 57, true, true);
+    ctx.restore();
   }
 
   private strokeTour(
@@ -189,9 +607,10 @@ export class TspCanvasView {
 
   private handleClick = (e: MouseEvent): void => {
     const rect = this.canvas.getBoundingClientRect();
-    const padX = 28;
-    const padTop = 74;
-    const padBot = 68;
+    const hasDnaBar = this.algoId === 'ga-tsp' && Boolean(this.lastSnapA?.gaTspEvent);
+    const padX = 32;
+    const padTop = 76;
+    const padBot = hasDnaBar ? 156 : 72;
     const nx = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left - padX) / Math.max(1, rect.width - padX * 2)));
     const ny = Math.max(0.06, Math.min(0.94, (e.clientY - rect.top - padTop) / Math.max(1, rect.height - padTop - padBot)));
     this.onAddCity?.(nx, ny);
@@ -200,13 +619,14 @@ export class TspCanvasView {
   private handleRightClick = (e: MouseEvent): void => {
     e.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
-    const padX = 28;
-    const padTop = 74;
-    const padBot = 68;
+    const hasDnaBar = this.algoId === 'ga-tsp' && Boolean(this.lastSnapA?.gaTspEvent);
+    const padX = 32;
+    const padTop = 76;
+    const padBot = hasDnaBar ? 156 : 72;
     const nx = (e.clientX - rect.left - padX) / Math.max(1, rect.width - padX * 2);
     const ny = (e.clientY - rect.top - padTop) / Math.max(1, rect.height - padTop - padBot);
     let bestIdx = -1;
-    let bestD = 0.04;
+    let bestD = 0.045;
     this.cities.forEach((c, idx) => {
       const d = Math.hypot(c.x - nx, c.y - ny);
       if (d < bestD) {
