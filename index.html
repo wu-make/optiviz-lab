@@ -34,9 +34,10 @@
         </div>
 
         <nav class="stage-tabs" role="tablist">
-          <button class="stage-tab active" data-stage="landscape-3d" data-i18n="stage3d">3D 连续地形优化 (8算法)</button>
-          <button class="stage-tab" data-stage="tsp-2d" data-i18n="stageTsp">2D TSP 城市路径 (4算法)</button>
-          <button class="stage-tab" data-stage="grid-2d" data-i18n="stageGrid">2D 栅格障碍寻路 (4算法)</button>
+          <button class="stage-tab active" data-stage="landscape-3d" data-i18n="stage3d">3D 地形 (8)</button>
+          <button class="stage-tab" data-stage="tsp-2d" data-i18n="stageTsp">2D 蚁群/TSP (4)</button>
+          <button class="stage-tab" data-stage="grid-2d" data-i18n="stageGrid">2D 寻路 (4)</button>
+          <button class="stage-tab" data-stage="gradient-3d" data-i18n="stageGrad">DL 梯度滚球 (4)</button>
         </nav>
 
         <div class="topbar-actions">
@@ -94,6 +95,11 @@
               <button class="tool-btn tool-btn-muted" id="btn-clear-bumps" data-i18n="clearBumps">清空自绘地形</button>
             </div>
             <div class="canvas-hint hidden" id="hint-tsp" data-i18n="tspHint"></div>
+            <div class="canvas-hint-row hidden" id="tools-bridge">
+              <span class="canvas-hint" data-i18n="bridgeHint"></span>
+              <button class="tool-btn tool-btn-amber" id="btn-bridge-stone" data-i18n="blockShortBtn">🪨 放巨石堵住短桥</button>
+            </div>
+            <div class="canvas-hint hidden" id="hint-grad" data-i18n="gradHint"></div>
             <div class="canvas-hint-row hidden" id="tools-grid">
               <span class="canvas-hint" data-i18n="gridHint"></span>
               <button class="tool-btn tool-btn-muted" id="btn-clear-walls" data-i18n="clearWalls">清空障碍墙</button>
@@ -156,6 +162,9 @@
               <button class="speed-pill" data-speed="2">2x</button>
               <button class="speed-pill" data-speed="4">4x</button>
             </div>
+            <div class="dock-divider"></div>
+            <button class="dock-btn hidden" id="btn-ga-4beat" data-i18n="ga4BeatBtn">🎬 四拍分幕教学</button>
+            <button class="dock-btn dock-btn-rec" id="btn-record-video" data-i18n="recordBtn">🎥 录屏 5s</button>
           </div>
         </section>
 
@@ -163,8 +172,12 @@
         <aside class="panel panel-right">
           <section class="panel-section">
             <div class="section-header-row">
-              <span class="section-label" data-i18n="chartTitle">实时收敛曲线 &amp; 多样性</span>
-              <div class="chart-legend" id="chart-legend"></div>
+              <span class="section-label" data-i18n="chartTitle">收敛曲线</span>
+              <div class="chart-tools">
+                <div class="chart-legend" id="chart-legend"></div>
+                <button class="mini-export-btn" id="btn-export-csv" data-i18n="exportCsvBtn" title="Export CSV">CSV</button>
+                <button class="mini-export-btn" id="btn-export-png" data-i18n="exportPngBtn" title="Export High-DPI PNG">PNG</button>
+              </div>
             </div>
             <div class="chart-box">
               <canvas id="metrics-canvas"></canvas>

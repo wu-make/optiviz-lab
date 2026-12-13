@@ -1,6 +1,6 @@
 export type Language = 'zh' | 'en';
 
-export type StageId = 'landscape-3d' | 'tsp-2d' | 'grid-2d';
+export type StageId = 'landscape-3d' | 'tsp-2d' | 'grid-2d' | 'gradient-3d';
 
 export type ContinuousAlgoId = 'pso' | 'ga' | 'sa' | 'afsa' | 'de' | 'gwo' | 'woa' | 'abc';
 
@@ -8,11 +8,15 @@ export type TspAlgoId = 'aco' | 'ga-tsp' | 'sa-tsp' | 'ts-tsp';
 
 export type GridAlgoId = 'astar' | 'dijkstra' | 'gbfs' | 'rrt-star';
 
-export type AnyAlgoId = ContinuousAlgoId | TspAlgoId | GridAlgoId;
+export type GradientAlgoId = 'sgd' | 'momentum' | 'rmsprop' | 'adam';
+
+export type AnyAlgoId = ContinuousAlgoId | TspAlgoId | GridAlgoId | GradientAlgoId;
 
 export type LandscapeId = 'rastrigin' | 'ackley' | 'rosenbrock' | 'sphere' | 'schwefel';
 
-export type TspMapId = 'china22' | 'ring-trap' | 'clusters' | 'random30';
+export type GradientSurfaceId = 'ravine' | 'saddle' | 'rosenbrock' | 'beale';
+
+export type TspMapId = 'double-bridge' | 'china22' | 'ring-trap' | 'clusters' | 'random30';
 
 export interface ParamSpec {
   key: string;
@@ -163,6 +167,24 @@ export interface GridStepSnapshot {
   path: Array<[number, number]>;
   /** RRT* tree nodes */
   rrtNodes?: RrtNode[];
+  narration: Record<Language, string>;
+}
+
+export interface GradientBallState {
+  id: GradientAlgoId;
+  x: number;
+  y: number;
+  loss: number;
+  gx: number;
+  gy: number;
+  colorHex: number;
+  colorCss: string;
+  trail: Array<[number, number]>;
+}
+
+export interface GradientStepSnapshot {
+  iteration: number;
+  balls: GradientBallState[];
   narration: Record<Language, string>;
 }
 

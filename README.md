@@ -1,7 +1,7 @@
 # OptiViz-Lab
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0ea5e9?style=flat-square)](https://wu-make.github.io/optiviz-lab/)
-[![Algorithms](https://img.shields.io/badge/Algorithms-13_Families_%2F_16_Modes-10b981?style=flat-square)](#-algorithm-coverage)
+[![Algorithms](https://img.shields.io/badge/Algorithms-17_Families_%2F_20_Modes-10b981?style=flat-square)](#-algorithm-coverage)
 [![Zero Install](https://img.shields.io/badge/Runtime-100%25_Client--Side_WebGL-f59e0b?style=flat-square)](#-quick-start)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
 
@@ -19,23 +19,27 @@ Instead of staring at abstract dots or dry code logs, **every algorithm comes al
 
 No installation, backend, or API keys required — everything runs locally in your browser:
 
-- **3D Rastrigin · PSO Flapping Bird Flock & 3-Force Vectors**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
-- **3D Biology Lab · Genetic Algorithm (GA) Organisms & Live DNA Crossover**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin)
-- **3D Arena PK · Flapping Birds (PSO) vs Hunting Wolves (GWO) on Ackley**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
-- **2D TSP · Real 6-Legged Crawling Ants (ACO) & Ant Nest on China 22 Cities**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
+- **🐜 Classic Ant Double-Bridge Experiment (Click Short Bridge to Drop Boulder!)**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=double-bridge)
+- **⚡ Deep Learning 4-Ball 3D Race (SGD vs Momentum vs RMSProp vs Adam)**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=gradient-3d&algo=adam&surface=ravine)
+- **🧬 3D Biology Lab · Genetic Algorithm (GA) 4-Beat Story Mode & DNA Crossover**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
+- **🐝 3D Ecological Stage · Striped Bees (ABC) & Blooming/Wilting 3D Flowers**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=abc&landscape=rastrigin)
 - **2D Grid Arena · Autonomous Rovers A\* vs Dijkstra on Concave U-Trap**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
 ---
 
 ## Visual Tour
 
-| Biological GA: Living Organisms + DNA Crossover & Mutation Lab | 2D TSP: 28 Real Crawling Ants Leaving Nest & Secreting Pheromone |
+| Ant Double-Bridge Experiment (Dynamic Boulder Rerouting) | Deep Learning 4-Ball Race: SGD vs Momentum vs RMSProp vs Adam |
 | :---: | :---: |
-| ![Biological GA DNA Lab](docs/ga_bio.png) | ![TSP ACO Crawling Ants](docs/tsp_aco.png) |
+| ![Ant Double-Bridge Experiment](docs/double_bridge.png) | ![Deep Learning 4-Ball Race](docs/dl_gradient.png) |
 
-| 3D Arena PK: Flapping Birds (PSO) vs Hunting Wolves (GWO) | 2D Grid Split Arena: Autonomous Rovers A* (335) vs Dijkstra (794) |
+| Biological GA: 4-Beat Story Mode + Live DNA Crossover Lab | 3D Ecological Stage: Striped Bees & Blooming Nectar Flowers |
 | :---: | :---: |
-| ![3D Arena PK](docs/arena_3d.png) | ![Grid Split Arena](docs/grid_arena.png) |
+| ![Biological GA DNA Lab](docs/ga_bio.png) | ![3D Bees & Blooming Flowers](docs/eco_bees.png) |
+
+| 2D TSP: 28 Real Crawling Ants on China 22 Cities | 2D Grid Split Arena: Autonomous Rovers A* (335) vs Dijkstra (794) |
+| :---: | :---: |
+| ![TSP ACO Crawling Ants](docs/tsp_aco.png) | ![Grid Split Arena](docs/grid_arena.png) |
 
 ---
 
@@ -84,6 +88,7 @@ Presets: `Concave U-Trap`, `Multi-Corridor Maze`, `S-Curve Slalom`, `Random Obst
 - **1-Click Failure-Mode Lab**: Reproduce 6 textbook pitfalls in one click — SA quenching too fast ($\alpha=0.78$), PSO inertia overshoot ($w=1.2$), GA zero-mutation premature convergence ($p_m=0$), ACO pheromone lock-in ($\rho=0.03$), GBFS concave U-trap detour vs A\*, and AFSA blind stride ($\text{Visual} < \text{Step}$).
 - **Arena PK Race**: Compare any two algorithms side-by-side on identical 3D surfaces, TSP city sets, or split-screen Grid maps with synchronized random seeds and live dual convergence curves.
 - **KaTeX Principle Cards & Live Step Narration**: Every step narrates *why* agents moved, paired with rendered LaTeX update equations, parameter tuning guides, and pros/trade-offs (Chinese & English toggle).
+- **1-Click WebM Video Recorder + Paper-Ready CSV & PNG Export**: Click `🎥 Rec 5s` to capture a 5-second `.webm` demo directly from any 3D/2D stage for PPT slides or social videos, or export `.csv` telemetry & 2x High-DPI `.png` convergence charts.
 - **Runnable Python & MATLAB Exporter**: Click `</> Code` to copy or download a standalone `.py` (NumPy) or `.m` (MATLAB) script pre-filled with your active hyperparameters, benchmark function / city coordinates, and seed.
 
 ---

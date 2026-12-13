@@ -533,6 +533,43 @@ print(f"[RRT*] Nodes={len(nodes)}, Goal connected={g != -1}")
 `;
   }
 
+  if (algoId === 'sgd' || algoId === 'momentum' || algoId === 'rmsprop' || algoId === 'adam') {
+    return `${header}# Deep Learning Gradient Optimizer: ${algoId.toUpperCase()} on Ill-Conditioned Ravine
+LR = ${p.lr ?? 0.24}
+BETA1, BETA2, EPS = ${p.beta1 ?? 0.88}, ${p.beta2 ?? 0.96}, 1e-6
+
+def loss_fn(x):
+    return float(0.08 * x[0]**2 + 1.8 * x[1]**2)
+
+def grad_fn(x):
+    return np.array([0.16 * x[0], 3.6 * x[1]])
+
+x = np.array([-3.3, 2.2], dtype=float)
+v = np.zeros(2)
+m = np.zeros(2)
+s = np.zeros(2)
+
+for t in range(1, 121):
+    g = grad_fn(x)
+    if "${algoId}" == "sgd":
+        x = x - LR * g
+    elif "${algoId}" == "momentum":
+        v = BETA1 * v + g
+        x = x - LR * 0.55 * v
+    elif "${algoId}" == "rmsprop":
+        s = BETA2 * s + (1.0 - BETA2) * (g ** 2)
+        x = x - (LR * 0.55 * g) / (np.sqrt(s) + EPS)
+    else:  # adam
+        m = BETA1 * m + (1.0 - BETA1) * g
+        s = BETA2 * s + (1.0 - BETA2) * (g ** 2)
+        m_hat = m / (1.0 - BETA1 ** t)
+        s_hat = s / (1.0 - BETA2 ** t)
+        x = x - (LR * 0.65 * m_hat) / (np.sqrt(s_hat) + EPS)
+
+print(f"[${algoId.toUpperCase()}] Final x={x.round(4)}, loss={loss_fn(x):.6f}")
+`;
+  }
+
   // Grid Graph Search (A* / Dijkstra / GBFS)
   const hw = algoId === 'dijkstra' ? 0.0 : (p.hWeight ?? 1.0);
   return `${header}import heapq, math
@@ -651,6 +688,30 @@ for iter = 1:maxIter
 end
 [bestF, idx] = min(fit);
 fprintf('[${algoId.toUpperCase()}] Best x=(%.4f, %.4f), f=%.6f\\n', X(idx,1), X(idx,2), bestF);
+`;
+  }
+
+  if (algoId === 'sgd' || algoId === 'momentum' || algoId === 'rmsprop' || algoId === 'adam') {
+    return `${head}% Deep Learning Optimizer (${algoId.toUpperCase()}) on Ravine Surface
+lr = ${p.lr ?? 0.24}; beta1 = ${p.beta1 ?? 0.88}; beta2 = ${p.beta2 ?? 0.96}; eps = 1e-6;
+loss = @(x) 0.08*x(1)^2 + 1.8*x(2)^2;
+grad = @(x) [0.16*x(1), 3.6*x(2)];
+x = [-3.3, 2.2]; v = [0, 0]; m = [0, 0]; s = [0, 0];
+for t = 1:120
+  g = grad(x);
+  if strcmp('${algoId}', 'sgd')
+    x = x - lr * g;
+  elseif strcmp('${algoId}', 'momentum')
+    v = beta1 * v + g; x = x - lr * 0.55 * v;
+  elseif strcmp('${algoId}', 'rmsprop')
+    s = beta2 * s + (1 - beta2) * (g.^2); x = x - (lr * 0.55 * g) ./ (sqrt(s) + eps);
+  else
+    m = beta1 * m + (1 - beta1) * g; s = beta2 * s + (1 - beta2) * (g.^2);
+    mh = m / (1 - beta1^t); sh = s / (1 - beta2^t);
+    x = x - (lr * 0.65 * mh) ./ (sqrt(sh) + eps);
+  end
+end
+fprintf('[${algoId.toUpperCase()}] Final x=(%.4f, %.4f), loss=%.6f\\n', x(1), x(2), loss(x));
 `;
   }
 

@@ -1,4 +1,5 @@
 import type { CityNode, TspAlgoId, TspStepSnapshot } from '../types';
+import type { DoubleBridgeSnapshot } from '../core/doubleBridge';
 
 interface CrawlingAnt {
   tour: number[];
@@ -26,6 +27,7 @@ export class TspCanvasView {
   private cities: CityNode[] = [];
   private lastSnapA: TspStepSnapshot | null = null;
   private lastSnapB: TspStepSnapshot | null = null;
+  private bridgeSnap: DoubleBridgeSnapshot | null = null;
 
   // Living 60 FPS animated colony & forge sparks
   private ants: CrawlingAnt[] = [];
@@ -34,6 +36,7 @@ export class TspCanvasView {
 
   public onAddCity?: (x: number, y: number) => void;
   public onRemoveCity?: (index: number) => void;
+  public onToggleBridgeStone?: () => void;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -60,10 +63,16 @@ export class TspCanvasView {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (this.cities.length > 0 && this.canvas.style.display !== 'none') {
+    if ((this.cities.length > 0 || this.bridgeSnap) && this.canvas.style.display !== 'none') {
       this.renderFrame(performance.now());
     }
   };
+
+  /** Render live Deneubourg Double-Bridge Experiment snapshot */
+  public updateBridgeData(snap: DoubleBridgeSnapshot | null): void {
+    this.bridgeSnap = snap;
+    if (snap) this.renderFrame(performance.now(), false);
+  }
 
   /** Called whenever a discrete solver step occurs (updates real ant routes & forge sparks) */
   public updateData(
@@ -72,6 +81,7 @@ export class TspCanvasView {
     snapA: TspStepSnapshot | null,
     snapB?: TspStepSnapshot | null
   ): void {
+    this.bridgeSnap = null;
     const resetColony = this.algoId !== algoId || this.cities.length !== cities.length || (snapA?.iteration ?? 0) === 0;
     this.algoId = algoId;
     this.cities = cities;
@@ -145,7 +155,12 @@ export class TspCanvasView {
 
   /** Continuous 60 FPS frame renderer so ants actually crawl, legs move, pheromones pulse */
   public renderFrame(nowMs: number, animateMotion = true): void {
-    if (this.canvas.style.display === 'none' || this.cities.length === 0) return;
+    if (this.canvas.style.display === 'none') return;
+    if (this.bridgeSnap) {
+      this.renderDoubleBridge(nowMs, this.bridgeSnap);
+      return;
+    }
+    if (this.cities.length === 0) return;
 
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastAnimMs) * 0.001));
     this.lastAnimMs = nowMs;
@@ -607,6 +622,14 @@ export class TspCanvasView {
 
   private handleClick = (e: MouseEvent): void => {
     const rect = this.canvas.getBoundingClientRect();
+    if (this.bridgeSnap) {
+      // Clicking upper half toggles the obstacle boulder on the Short Bridge!
+      const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
+      if (relY > 0.16 && relY < 0.56) {
+        this.onToggleBridgeStone?.();
+      }
+      return;
+    }
     const hasDnaBar = this.algoId === 'ga-tsp' && Boolean(this.lastSnapA?.gaTspEvent);
     const padX = 32;
     const padTop = 76;
@@ -618,6 +641,7 @@ export class TspCanvasView {
 
   private handleRightClick = (e: MouseEvent): void => {
     e.preventDefault();
+    if (this.bridgeSnap) return;
     const rect = this.canvas.getBoundingClientRect();
     const hasDnaBar = this.algoId === 'ga-tsp' && Boolean(this.lastSnapA?.gaTspEvent);
     const padX = 32;
@@ -638,4 +662,185 @@ export class TspCanvasView {
       this.onRemoveCity?.(bestIdx);
     }
   };
+
+  /** Renders the iconic Deneubourg Ant Colony Double-Bridge Experiment (Nest <-> Short/Long Bridges <-> Sugar Cube) */
+  private renderDoubleBridge(nowMs: number, snap: DoubleBridgeSnapshot): void {
+    const w = this.container.clientWidth || 760;
+    const h = Math.max(1, this.container.clientHeight || 560);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Rich dark soil + shimmering river stream down the center chasm
+    ctx.fillStyle = '#0a101d';
+    ctx.fillRect(0, 0, w, h);
+
+    const riverGrad = ctx.createLinearGradient(w * 0.25, 0, w * 0.75, 0);
+    riverGrad.addColorStop(0, 'rgba(14, 116, 144, 0)');
+    riverGrad.addColorStop(0.5, 'rgba(14, 116, 144, 0.22)');
+    riverGrad.addColorStop(1, 'rgba(14, 116, 144, 0)');
+    ctx.fillStyle = riverGrad;
+    ctx.fillRect(w * 0.24, 60, w * 0.52, h - 120);
+
+    // Animated subtle water ripples in the chasm
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 1.2;
+    for (let r = 0; r < 8; r++) {
+      const rx = w * 0.36 + r * (w * 0.04);
+      const ry = ((nowMs * 0.03 + r * 70) % (h - 140)) + 70;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.quadraticCurveTo(rx + 6, ry + 14, rx, ry + 28);
+      ctx.stroke();
+    }
+
+    const nestX = w * 0.16;
+    const foodX = w * 0.84;
+    const midY = h * 0.48;
+
+    // Quadratic bezier bridge geometry: Short Upper Bridge vs Long Lower Bridge
+    const shortCtrlX = w * 0.5;
+    const shortCtrlY = midY - h * 0.17;
+    const longCtrlX = w * 0.5;
+    const longCtrlY = midY + h * 0.42;
+
+    const evalQuad = (t: number, cx: number, cy: number): [number, number, number] => {
+      const mt = 1 - t;
+      const x = mt * mt * nestX + 2 * mt * t * cx + t * t * foodX;
+      const y = mt * mt * midY + 2 * mt * t * cy + t * t * midY;
+      const dx = 2 * mt * (cx - nestX) + 2 * t * (foodX - cx);
+      const dy = 2 * mt * (cy - midY) + 2 * t * (midY - cy);
+      return [x, y, Math.atan2(dy, dx)];
+    };
+
+    const drawBridge = (cx: number, cy: number, tau: number, label: string, ratio: number, blocked: boolean) => {
+      // Base bridge deck
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 28;
+      ctx.beginPath();
+      ctx.moveTo(nestX, midY);
+      ctx.quadraticCurveTo(cx, cy, foodX, midY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 22;
+      ctx.stroke();
+
+      // Golden pheromone scent ribbon proportional to tau
+      const normTau = Math.min(1, tau / 8.5);
+      if (normTau > 0.04) {
+        ctx.strokeStyle = `rgba(250, 204, 21, ${(0.18 + normTau * 0.72).toFixed(3)})`;
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10 * normTau;
+        ctx.lineWidth = 3 + normTau * 14;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Label pill at bridge apex
+      const [ax, ay] = evalQuad(0.5, cx, cy);
+      const labelY = cy < midY ? ay - 26 : ay + 28;
+      ctx.font = '700 12px "JetBrains Mono", "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = blocked ? '#fca5a5' : '#fde68a';
+      ctx.fillText(`${label}  ·  ${ratio.toFixed(0)}%  (τ=${tau.toFixed(2)})`, ax, labelY);
+      ctx.textAlign = 'start';
+
+      // Draw physical boulder stone if Short Bridge is blocked!
+      if (blocked) {
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-18, 6);
+        ctx.lineTo(-14, -14);
+        ctx.lineTo(4, -18);
+        ctx.lineTo(18, -6);
+        ctx.lineTo(15, 13);
+        ctx.lineTo(-8, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fecaca';
+        ctx.font = '700 11px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🪨 巨石封路', 0, 4);
+        ctx.textAlign = 'start';
+        ctx.restore();
+      }
+    };
+
+    drawBridge(shortCtrlX, shortCtrlY, snap.tauShort, '短桥 Short (1.0x)', snap.shortRatio, snap.shortBlocked);
+    drawBridge(longCtrlX, longCtrlY, snap.tauLong, '长桥 Long (2.1x)', snap.longRatio, false);
+
+    // Draw Left Ant Nest Mound (蚁巢)
+    const nestGlow = ctx.createRadialGradient(nestX, midY, 8, nestX, midY, 44);
+    nestGlow.addColorStop(0, 'rgba(217, 119, 6, 0.72)');
+    nestGlow.addColorStop(1, 'rgba(146, 64, 14, 0)');
+    ctx.fillStyle = nestGlow;
+    ctx.beginPath();
+    ctx.arc(nestX, midY, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.arc(nestX, midY, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#1c1008';
+    ctx.beginPath();
+    ctx.arc(nestX, midY, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 13px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('蚁巢 Nest', nestX, midY + 42);
+
+    // Draw Right Sugar Cube Pile (方糖堆)
+    const sugarGlow = ctx.createRadialGradient(foodX, midY, 6, foodX, midY, 42);
+    sugarGlow.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+    sugarGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = sugarGlow;
+    ctx.beginPath();
+    ctx.arc(foodX, midY, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute stacked white/cream sugar cubes
+    const cubes: Array<[number, number]> = [[-13, -4], [2, -4], [-6, -17]];
+    for (const [ox, oy] of cubes) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(foodX + ox, midY + oy, 15, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(`方糖食物 (已搬 ${snap.sugarCollected})`, foodX, midY + 38);
+    ctx.textAlign = 'start';
+
+    // Draw all 36+ real crawling 6-legged ants along both bridges!
+    for (const ant of snap.ants) {
+      const cx = ant.branch === 'short' ? shortCtrlX : longCtrlX;
+      const cy = ant.branch === 'short' ? shortCtrlY : longCtrlY;
+      const [ax, ay, baseAng] = evalQuad(ant.progress, cx, cy);
+      const ang = ant.returning ? baseAng + Math.PI : baseAng;
+      // Subtle lane offset so outgoing & returning ants don't overlap
+      const laneOff = ant.returning ? 6 : -6;
+      const lx = ax + Math.cos(ang + Math.PI / 2) * laneOff;
+      const ly = ay + Math.sin(ang + Math.PI / 2) * laneOff;
+      this.drawArticulatedAnt(ctx, lx, ly, ang, ant.legPhase, ant.returning);
+    }
+  }
 }

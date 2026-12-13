@@ -1,6 +1,8 @@
 import { ContinuousOptimizer } from '../src/core/continuousAlgos';
 import { TspOptimizer, generateTspMap } from '../src/core/tspAlgos';
+import { DoubleBridgeSimulation } from '../src/core/doubleBridge';
 import { GridPathfinder, createGridPreset } from '../src/core/gridAlgos';
+import { GradientRaceEngine } from '../src/core/gradientAlgos';
 import { generateRunnableCode } from '../src/core/codeExporter';
 import { ALGO_SPECS, FAILURE_PRESETS } from '../src/i18n';
 import type { AnyAlgoId, ContinuousAlgoId, GridAlgoId, TspAlgoId } from '../src/types';
@@ -115,7 +117,34 @@ console.log(
   `  [PASS] Optimality invariant: A* matches Dijkstra (L=${gridResults.astar.len.toFixed(2)}) with ${((1 - gridResults.astar.visited / gridResults.dijkstra.visited) * 100).toFixed(1)}% fewer node expansions!`
 );
 
-console.log('\n=== 4. Verifying Failure Presets & Exported Python Scripts ===');
+console.log('\n=== 4. Verifying Stage 4 Deep Learning Gradient Optimizers (SGD/Momentum/RMSProp/Adam) ===');
+const gradEngine = new GradientRaceEngine('ravine', ['sgd', 'momentum', 'rmsprop', 'adam'], {
+  lr: 0.24,
+  beta1: 0.88,
+  beta2: 0.96,
+});
+const initLoss = gradEngine.getSnapshot().balls[0].loss;
+for (let i = 0; i < 80; i++) gradEngine.step();
+const gradSnap = gradEngine.getSnapshot();
+for (const b of gradSnap.balls) {
+  assert(b.loss < initLoss * 0.25, `DL ${b.id} failed to converge on ravine: ${initLoss} -> ${b.loss}`);
+  console.log(`  [PASS] DL ${b.id.toUpperCase().padEnd(8)} | Ravine Loss: ${initLoss.toFixed(3)} -> ${b.loss.toFixed(6)}`);
+}
+
+console.log('\n=== 5. Verifying Ant Double-Bridge Positive Feedback & Boulder Rerouting ===');
+const bridge = new DoubleBridgeSimulation({ ants: 40, alpha: 1.8, rho: 0.2 }, 42);
+for (let i = 0; i < 160; i++) bridge.tick(0.25);
+const bSnap1 = bridge.getSnapshot();
+assert(bSnap1.shortRatio > 65 && bSnap1.tauShort > bSnap1.tauLong, `Short bridge should dominate: short=${bSnap1.shortRatio.toFixed(1)}%`);
+console.log(`  [PASS] Double-Bridge emergence: Short=${bSnap1.shortRatio.toFixed(1)}% (τ=${bSnap1.tauShort.toFixed(2)}) vs Long=${bSnap1.longRatio.toFixed(1)}% (τ=${bSnap1.tauLong.toFixed(2)}), Sugar=${bSnap1.sugarCollected}`);
+
+bridge.toggleShortBridgeBlock();
+for (let i = 0; i < 120; i++) bridge.tick(0.25);
+const bSnap2 = bridge.getSnapshot();
+assert(bSnap2.longRatio > 85, `Ants should reroute to Long Bridge when blocked: long=${bSnap2.longRatio.toFixed(1)}%`);
+console.log(`  [PASS] Double-Bridge boulder reroute: Long=${bSnap2.longRatio.toFixed(1)}% (τ=${bSnap2.tauLong.toFixed(2)})`);
+
+console.log('\n=== 6. Verifying Failure Presets & All 20 Exported Python Scripts ===');
 assert(FAILURE_PRESETS.length >= 6, 'Expected at least 6 failure presets');
 const tmpDir = mkdtempSync(join(tmpdir(), 'optiviz-py-'));
 try {
@@ -136,8 +165,8 @@ try {
   }
   console.log(`  [PASS] All ${allAlgos.length} exported Python scripts passed py_compile!`);
 
-  // Actually execute 4 representative exported Python scripts end-to-end!
-  for (const runId of ['pso', 'de', 'aco', 'astar'] as AnyAlgoId[]) {
+  // Actually execute 5 representative exported Python scripts end-to-end!
+  for (const runId of ['pso', 'de', 'aco', 'astar', 'adam'] as AnyAlgoId[]) {
     const pyFile = join(tmpDir, `${runId.replace(/[^a-z0-9]/gi, '_')}.py`);
     const out = execFileSync('python', [pyFile], { encoding: 'utf8' }).trim();
     assert(out.includes(`[${runId.toUpperCase()}]`), `Unexpected output for ${runId}: ${out}`);

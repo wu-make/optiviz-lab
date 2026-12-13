@@ -1,7 +1,7 @@
 # OptiViz-Lab · 可视化交互式算法原理实验室
 
 [![在线体验](https://img.shields.io/badge/在线体验-GitHub_Pages-0ea5e9?style=flat-square)](https://wu-make.github.io/optiviz-lab/)
-[![算法覆盖](https://img.shields.io/badge/算法覆盖-13大家族_%2F_16种模式-10b981?style=flat-square)](#-完整算法清单)
+[![算法覆盖](https://img.shields.io/badge/算法覆盖-17大家族_%2F_20种模式-10b981?style=flat-square)](#-完整算法清单)
 [![零安装](https://img.shields.io/badge/运行方式-纯浏览器_WebGL_零后端-f59e0b?style=flat-square)](#-本地开发与自动化验证)
 [![MIT License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)](LICENSE)
 
@@ -19,23 +19,27 @@
 
 纯前端静态站点，无需安装环境或注册登录，手机与电脑浏览器均可直开：
 
-- **3D 鸟群实景 · 粒子群 (PSO) 展翅飞行与三力合成**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&landscape=rastrigin)
-- **3D 生物遗传显微镜 · 遗传算法 (GA) 优胜劣汰 + 实时 DNA 染色体交叉突变**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin)
-- **3D 双算法 PK 擂台 · 飞鸟群 (PSO) vs 灰狼围猎群 (GWO)**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=pso&algoB=gwo&arena=1&landscape=ackley)
-- **2D 实景蚁群 · 28 只六足工蚁从蚁巢出发沿中国 22 城分泌信息素觅食**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=china22)
-- **2D 栅格巡检 PK · A\* vs Dijkstra 自动小车同屏破解 U 型陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
+- **🐜 蚁群经典双桥实验（点击短桥放巨石堵路，看蚁群实时重新开路！）**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=double-bridge)
+- **⚡ 深度学习 3D 四球滚球擂台 (`SGD` vs `Momentum` vs `RMSProp` vs `Adam`)**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=gradient-3d&algo=adam&surface=ravine)
+- **🧬 遗传算法四拍分幕教学 + 实时 DNA 染色体交叉突变台**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
+- **🐝 3D 生态舞台 · 黄黑条纹蜜蜂 (ABC) 与开花/凋谢 3D 花朵蜜源**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=abc&landscape=rastrigin)
+- **🤖 2D 栅格巡检 PK · A\* vs Dijkstra 自动小车同屏破解 U 型陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
 ---
 
 ## 实机仿生演播一览
 
-| 遗传算法 (GA)：3D 生物生命体淘汰繁衍 + 实时 DNA 染色体交叉突变台 | 蚁群算法 (ACO)：28 只真实六足工蚁从蚁巢出发爬行并分泌金色信息素 |
+| 蚁群经典双桥实验：蚁巢 ↔ 短桥/长桥 ↔ 方糖（支持巨石堵桥测试） | 深度学习 4 球 3D 滚球擂台：SGD vs Momentum vs RMSProp vs Adam |
 | :---: | :---: |
-| ![遗传算法生物DNA显影台](docs/ga_bio.png) | ![蚁群真实蚂蚁爬行](docs/tsp_aco.png) |
+| ![蚁群双桥实验](docs/double_bridge.png) | ![深度学习4球擂台](docs/dl_gradient.png) |
 
-| 3D 双算法 PK：展翅鸟群 (PSO) vs 头狼围猎群 (GWO) | 2D 栅格分屏 PK：立体障碍墙 + 自动巡检小车 A* (335格) vs Dijkstra (794格) |
+| 遗传算法 (GA)：四拍分幕教学 + 实时 DNA 染色体交叉突变台 | 3D 生态舞台：条纹振翅蜜蜂与开花/凋谢 3D 花朵蜜源 |
 | :---: | :---: |
-| ![3D Arena PK](docs/arena_3d.png) | ![栅格分屏对比](docs/grid_arena.png) |
+| ![遗传算法生物DNA显影台](docs/ga_bio.png) | ![3D蜂群与花朵蜜源](docs/eco_bees.png) |
+
+| 2D 中国 22 城 TSP：28 只真实六足工蚁爬行并分泌金色信息素 | 2D 栅格分屏 PK：立体障碍墙 + 自动巡检小车 A* (335格) vs Dijkstra (794格) |
+| :---: | :---: |
+| ![蚁群真实蚂蚁爬行](docs/tsp_aco.png) | ![栅格分屏对比](docs/grid_arena.png) |
 
 ---
 
@@ -84,7 +88,7 @@
 1. **1 键复现「经典翻车实验室」**：内置 6 个典型调参误区（退火降温过快淬火冻死、PSO 惯性过大过冲震荡、GA 零变异早熟停滞、蚁群挥发过慢死锁劣质环路、GBFS 撞 U 型墙绕远对比 A\*、鱼群视野小于步长瞎撞），点击即可亲眼看到“为什么书上说不能这么调参”。
 2. **双算法 PK 擂台**：任意两个同类算法同场竞技，共享完全一致的地形、城市、障碍与随机种子，实时绘制双色收敛曲线与领先指标。
 3. **KaTeX 数学原理速查卡 + 实时分步解说**：右侧实时用自然语言解说本步算法决策，并附带清晰排版的核心公式、自然灵感、调参指南与优缺点对比，支持一键中/英文切换。
-4. **一键导出可运行 Python / MATLAB 源码**：点击右上角 `</> Code` 或右侧导出按钮，自动生成与当前算法、滑块超参数、目标函数/城市坐标、Seed 完全同步的独立 `.py`（NumPy）或 `.m` 脚本，复制或下载即跑。
+4. **一键录屏 (`.webm`) + 论文级数据导出 (`.csv` / 高清 `.png`) + 源码导出**：支持在任意 3D/2D 舞台一键录制 5 秒高清演示视频直接贴入 PPT 或短视频；支持导出全过程 `.csv` 收敛数据、2x 高清收敛曲线 `.png`，以及同步当前参数与 Seed 的独立 `.py`（NumPy）或 `.m`（MATLAB）源码。
 
 ---
 

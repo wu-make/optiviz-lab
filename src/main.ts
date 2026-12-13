@@ -8,6 +8,9 @@ import type {
   ContinuousAlgoId,
   ContinuousStepSnapshot,
   FailurePreset,
+  GradientAlgoId,
+  GradientStepSnapshot,
+  GradientSurfaceId,
   GridAlgoId,
   GridStepSnapshot,
   LandscapeId,
@@ -20,8 +23,11 @@ import type {
 import { LANDSCAPES, type CustomBump } from './core/landscapes';
 import { ContinuousOptimizer } from './core/continuousAlgos';
 import { TspOptimizer, generateTspMap } from './core/tspAlgos';
+import { DoubleBridgeSimulation, type DoubleBridgeSnapshot } from './core/doubleBridge';
 import { GridPathfinder, createGridPreset, type GridPresetId, type GridWorld } from './core/gridAlgos';
+import { GRADIENT_SURFACES, GradientRaceEngine } from './core/gradientAlgos';
 import { generateRunnableCode, type CodeTargetLang } from './core/codeExporter';
+import { CanvasVideoRecorder } from './core/mediaExporter';
 import { Landscape3DView } from './viz/Landscape3DView';
 import { TspCanvasView } from './viz/TspCanvasView';
 import { GridCanvasView } from './viz/GridCanvasView';
@@ -60,6 +66,12 @@ class OptiVizApp {
   private cities: CityNode[] = generateTspMap('china22', 42);
   private gridPresetId: GridPresetId = 'u-trap';
   private gridWorld: GridWorld = createGridPreset('u-trap', 38, 24, 42);
+  private gradSurfaceId: GradientSurfaceId = 'ravine';
+  private gradCustomStart: [number, number] | undefined = undefined;
+
+  // GA 4-Beat Teaching Mode state (0=Evaluate, 1=Selection, 2=Crossover, 3=Mutation)
+  private ga4BeatEnabled = false;
+  private gaBeatIndex = 0;
 
   // Active solver instances & latest snapshots
   private contA: ContinuousOptimizer | null = null;
@@ -72,16 +84,25 @@ class OptiVizApp {
   private snapTspA: TspStepSnapshot | null = null;
   private snapTspB: TspStepSnapshot | null = null;
 
+  private bridgeSim: DoubleBridgeSimulation | null = null;
+  private snapBridge: DoubleBridgeSnapshot | null = null;
+  private bridgeChartTick = 0;
+
   private gridA: GridPathfinder | null = null;
   private gridB: GridPathfinder | null = null;
   private snapGridA: GridStepSnapshot | null = null;
   private snapGridB: GridStepSnapshot | null = null;
 
-  // Playback state
+  private gradEngine: GradientRaceEngine | null = null;
+  private snapGrad: GradientStepSnapshot | null = null;
+
+  // Playback & Media Recorder state
   private playing = true;
   private speed = 1;
   private lastStepTime = 0;
+  private lastFrameTime = performance.now();
   private codeLang: CodeTargetLang = 'python';
+  private recorder = new CanvasVideoRecorder();
 
   // Views
   private view3d: Landscape3DView;
@@ -102,6 +123,10 @@ class OptiVizApp {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
       this.resetSolvers();
     };
+    this.view3d.onGradientStartPicked = (x, y) => {
+      this.gradCustomStart = [x, y];
+      this.resetSolvers();
+    };
     this.viewTsp.onAddCity = (x, y) => {
       this.cities.push({ x, y, name: `C${this.cities.length + 1}` });
       this.resetSolvers();
@@ -109,6 +134,14 @@ class OptiVizApp {
     this.viewTsp.onRemoveCity = (idx) => {
       this.cities.splice(idx, 1);
       this.resetSolvers();
+    };
+    this.viewTsp.onToggleBridgeStone = () => {
+      if (!this.bridgeSim) return;
+      this.bridgeSim.toggleShortBridgeBlock();
+      this.snapBridge = this.bridgeSim.getSnapshot();
+      this.syncBridgeStoneBtn();
+      this.viewTsp.updateBridgeData(this.snapBridge);
+      this.updateHUD();
     };
     this.viewGrid.onWorldEdited = () => {
       this.resetSolvers();
@@ -168,9 +201,9 @@ class OptiVizApp {
     if (lsParam && LANDSCAPES[lsParam]) this.landscapeId = lsParam;
 
     const tspParam = q.get('tspMap') as TspMapId | null;
-    if (tspParam && ['china22', 'ring-trap', 'clusters', 'random30'].includes(tspParam)) {
+    if (tspParam && ['double-bridge', 'china22', 'ring-trap', 'clusters', 'random30'].includes(tspParam)) {
       this.tspMapId = tspParam;
-      this.cities = generateTspMap(tspParam, this.seed);
+      if (tspParam !== 'double-bridge') this.cities = generateTspMap(tspParam, this.seed);
     }
 
     const gridParam = q.get('grid') as GridPresetId | null;
@@ -178,6 +211,13 @@ class OptiVizApp {
       this.gridPresetId = gridParam;
       this.gridWorld = createGridPreset(gridParam, 38, 24, this.seed);
     }
+
+    const surfParam = q.get('surface') as GradientSurfaceId | null;
+    if (surfParam && GRADIENT_SURFACES[surfParam]) {
+      this.gradSurfaceId = surfParam;
+    }
+
+    if (q.get('ga4beat') === '1') this.ga4BeatEnabled = true;
 
     this.paramsA = defaultParamsFor(this.algoA);
     const stepsParam = Number(q.get('steps'));
@@ -235,13 +275,81 @@ class OptiVizApp {
         this.updateProblemFormula();
       } else if (this.stage === 'tsp-2d') {
         this.tspMapId = val as TspMapId;
-        this.cities = generateTspMap(this.tspMapId, this.seed);
+        if (this.tspMapId === 'double-bridge') {
+          this.algoA = 'aco';
+          this.arenaMode = false;
+        } else {
+          this.cities = generateTspMap(this.tspMapId, this.seed);
+        }
+        this.syncStageUI();
+      } else if (this.stage === 'gradient-3d') {
+        this.gradSurfaceId = val as GradientSurfaceId;
+        this.gradCustomStart = undefined;
+        this.view3d.rebuildGradientSurface(this.gradSurfaceId);
+        this.updateProblemFormula();
       } else {
         this.gridPresetId = val as GridPresetId;
         this.gridWorld = createGridPreset(this.gridPresetId, 38, 24, this.seed);
       }
       this.hideFailureBanner();
       this.resetSolvers();
+    });
+
+    // Double-Bridge Stone Blocker button
+    document.getElementById('btn-bridge-stone')!.addEventListener('click', () => {
+      this.viewTsp.onToggleBridgeStone?.();
+    });
+
+    // GA 4-Beat Teaching Mode toggle
+    document.getElementById('btn-ga-4beat')!.addEventListener('click', () => {
+      this.ga4BeatEnabled = !this.ga4BeatEnabled;
+      this.gaBeatIndex = 0;
+      document.getElementById('btn-ga-4beat')!.classList.toggle('active-toggle', this.ga4BeatEnabled);
+      this.renderCurrentStage();
+      this.updateHUD();
+    });
+
+    // P2 Exports: CSV, High-DPI Chart PNG, and 5-Second Canvas WebM Video Recording
+    document.getElementById('btn-export-csv')!.addEventListener('click', () => {
+      this.chart.exportCSV(`optiviz_${this.stage}_${this.algoA}_seed${this.seed}.csv`);
+    });
+
+    document.getElementById('btn-export-png')!.addEventListener('click', () => {
+      const title = `OptiViz-Lab | ${ALGO_SPECS[this.algoA].shortName} (${this.stage})`;
+      this.chart.exportPNG(`optiviz_${this.stage}_${this.algoA}_chart.png`, this.arenaMode, title);
+    });
+
+    document.getElementById('btn-record-video')!.addEventListener('click', () => {
+      const recBtn = document.getElementById('btn-record-video')!;
+      if (this.recorder.isRecording()) {
+        this.recorder.stop();
+        return;
+      }
+      const activeCanvas =
+        this.stage === 'landscape-3d' || this.stage === 'gradient-3d'
+          ? this.view3d.renderer.domElement
+          : this.stage === 'tsp-2d'
+            ? this.viewTsp.canvas
+            : this.viewGrid.canvas;
+      this.playing = true;
+      this.updatePlayButton();
+      const ok = this.recorder.start(
+        activeCanvas,
+        5,
+        `optiviz_${this.stage}_${this.algoA}.webm`,
+        (remain) => {
+          recBtn.classList.add('recording');
+          recBtn.textContent = `● REC ${remain}s`;
+        },
+        () => {
+          recBtn.classList.remove('recording');
+          recBtn.textContent = TEXT[this.lang].recordBtn;
+        }
+      );
+      if (!ok) {
+        recBtn.textContent = 'WebM N/A';
+        setTimeout(() => (recBtn.textContent = TEXT[this.lang].recordBtn), 1600);
+      }
     });
 
     // 3D Terrain Tools
@@ -375,14 +483,23 @@ class OptiVizApp {
       btn.classList.toggle('active', btn.dataset.stage === this.stage);
     });
 
-    this.view3d.setVisible(this.stage === 'landscape-3d');
+    const is3d = this.stage === 'landscape-3d' || this.stage === 'gradient-3d';
+    const isBridge = this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge';
+
+    this.view3d.setVisible(is3d);
     this.viewTsp.setVisible(this.stage === 'tsp-2d');
     this.viewGrid.setVisible(this.stage === 'grid-2d');
 
     document.getElementById('tools-3d')!.classList.toggle('hidden', this.stage !== 'landscape-3d');
-    document.getElementById('hint-tsp')!.classList.toggle('hidden', this.stage !== 'tsp-2d');
+    document.getElementById('hint-tsp')!.classList.toggle('hidden', this.stage !== 'tsp-2d' || isBridge);
+    document.getElementById('tools-bridge')!.classList.toggle('hidden', !isBridge);
+    document.getElementById('hint-grad')!.classList.toggle('hidden', this.stage !== 'gradient-3d');
     document.getElementById('tools-grid')!.classList.toggle('hidden', this.stage !== 'grid-2d');
-    document.getElementById('problem-formula')!.classList.toggle('hidden', this.stage !== 'landscape-3d');
+    document.getElementById('problem-formula')!.classList.toggle('hidden', !is3d);
+
+    const ga4Btn = document.getElementById('btn-ga-4beat')!;
+    ga4Btn.classList.toggle('hidden', !(this.stage === 'landscape-3d' && this.algoA === 'ga'));
+    ga4Btn.classList.toggle('active-toggle', this.ga4BeatEnabled);
 
     this.syncModeUI();
     this.renderAlgoSelectors();
@@ -392,7 +509,16 @@ class OptiVizApp {
     this.renderPrincipleCard();
     if (this.stage === 'landscape-3d') {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
+    } else if (this.stage === 'gradient-3d') {
+      this.view3d.rebuildGradientSurface(this.gradSurfaceId);
     }
+  }
+
+  private syncBridgeStoneBtn(): void {
+    const btn = document.getElementById('btn-bridge-stone')!;
+    btn.textContent = this.bridgeSim?.shortBlocked
+      ? TEXT[this.lang].unblockShortBtn
+      : TEXT[this.lang].blockShortBtn;
   }
 
   private syncModeUI(): void {
@@ -437,11 +563,12 @@ class OptiVizApp {
         mkBtn('active-a', id === this.algoA, () => {
           this.algoA = id;
           this.paramsA = defaultParamsFor(id);
+          if (this.stage === 'tsp-2d' && id !== 'aco' && this.tspMapId === 'double-bridge') {
+            this.tspMapId = 'china22';
+            this.cities = generateTspMap('china22', this.seed);
+          }
           this.hideFailureBanner();
-          this.renderAlgoSelectors();
-          this.renderParamsUI();
-          this.renderPrincipleCard();
-          this.renderChartLegend();
+          this.syncStageUI();
           this.resetSolvers();
         })
       );
@@ -470,6 +597,15 @@ class OptiVizApp {
         sel.appendChild(opt);
       });
       this.updateProblemFormula();
+    } else if (this.stage === 'gradient-3d') {
+      (Object.keys(GRADIENT_SURFACES) as GradientSurfaceId[]).forEach((id) => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = GRADIENT_SURFACES[id].name[this.lang];
+        opt.selected = id === this.gradSurfaceId;
+        sel.appendChild(opt);
+      });
+      this.updateProblemFormula();
     } else if (this.stage === 'tsp-2d') {
       TEXT[this.lang].tspMaps.split(',').forEach((pair) => {
         const [id, label] = pair.split(':');
@@ -493,7 +629,11 @@ class OptiVizApp {
 
   private updateProblemFormula(): void {
     const el = document.getElementById('problem-formula')!;
-    renderLatex(el, LANDSCAPES[this.landscapeId].formulaLatex);
+    if (this.stage === 'gradient-3d') {
+      renderLatex(el, GRADIENT_SURFACES[this.gradSurfaceId].formulaLatex);
+    } else {
+      renderLatex(el, LANDSCAPES[this.landscapeId].formulaLatex);
+    }
   }
 
   private renderParamsUI(): void {
@@ -610,7 +750,19 @@ class OptiVizApp {
 
   private renderChartLegend(): void {
     const el = document.getElementById('chart-legend')!;
-    if (this.arenaMode) {
+    if (this.stage === 'gradient-3d') {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-swatch" style="background:#f43f5e"></span>SGD</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Mom</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#a855f7"></span>RMS</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Adam</span>
+      `;
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>${this.lang === 'zh' ? '短桥%' : 'Short%'}</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#f43f5e"></span>${this.lang === 'zh' ? '长桥%' : 'Long%'}</span>
+      `;
+    } else if (this.arenaMode) {
       el.innerHTML = `
         <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>${ALGO_SPECS[this.algoA].shortName}</span>
         <span class="legend-item"><span class="legend-swatch" style="background:#f43f5e"></span>${ALGO_SPECS[this.algoB].shortName}</span>
@@ -659,7 +811,15 @@ class OptiVizApp {
         },
         this.arenaMode
       );
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') {
+      this.bridgeSim = new DoubleBridgeSimulation(this.paramsA, this.seed);
+      this.snapBridge = this.bridgeSim.getSnapshot();
+      this.bridgeChartTick = 0;
+      this.syncBridgeStoneBtn();
+      this.chart.push({ iter: 0, bestA: this.snapBridge.shortRatio, bestB: this.snapBridge.longRatio }, true);
     } else if (this.stage === 'tsp-2d') {
+      this.bridgeSim = null;
+      this.snapBridge = null;
       this.tspA = new TspOptimizer(this.algoA as TspAlgoId, this.cities, this.paramsA, this.seed);
       this.snapTspA = this.tspA.getSnapshot();
       if (this.arenaMode) {
@@ -679,6 +839,13 @@ class OptiVizApp {
         },
         this.arenaMode
       );
+    } else if (this.stage === 'gradient-3d') {
+      const racers: GradientAlgoId[] = ['sgd', 'momentum', 'rmsprop', 'adam'];
+      this.gradEngine = new GradientRaceEngine(this.gradSurfaceId, racers, this.paramsA, this.gradCustomStart);
+      this.snapGrad = this.gradEngine.getSnapshot();
+      const multi: Record<string, number> = {};
+      for (const b of this.snapGrad.balls) multi[b.id] = b.loss;
+      this.chart.push({ iter: 0, bestA: multi.adam ?? 0, multi }, false);
     } else {
       this.gridA = new GridPathfinder(this.algoA as GridAlgoId, this.gridWorld, this.paramsA, this.seed);
       this.snapGridA = this.gridA.getSnapshot();
@@ -697,6 +864,15 @@ class OptiVizApp {
 
   private stepOnce(render = true): void {
     if (this.stage === 'landscape-3d' && this.contA) {
+      // GA 4-Beat Story Mode: step through Evaluate -> Selection -> Crossover -> Mutation before advancing generation!
+      if (this.algoA === 'ga' && this.ga4BeatEnabled && render) {
+        this.gaBeatIndex = (this.gaBeatIndex + 1) % 4;
+        if (this.gaBeatIndex !== 0 && this.snapContA && this.snapContA.iteration > 0) {
+          this.renderCurrentStage();
+          this.updateHUD();
+          return;
+        }
+      }
       this.snapContA = this.contA.step();
       this.snapContB = this.contB ? this.contB.step() : null;
       this.chart.push(
@@ -709,6 +885,9 @@ class OptiVizApp {
         },
         this.arenaMode
       );
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.bridgeSim) {
+      this.snapBridge = this.bridgeSim.tick(0.35);
+      this.chart.push({ iter: this.snapBridge.iteration, bestA: this.snapBridge.shortRatio, bestB: this.snapBridge.longRatio }, true);
     } else if (this.stage === 'tsp-2d' && this.tspA) {
       this.snapTspA = this.tspA.step();
       this.snapTspB = this.tspB ? this.tspB.step() : null;
@@ -722,6 +901,11 @@ class OptiVizApp {
         },
         this.arenaMode
       );
+    } else if (this.stage === 'gradient-3d' && this.gradEngine) {
+      this.snapGrad = this.gradEngine.step();
+      const multi: Record<string, number> = {};
+      for (const b of this.snapGrad.balls) multi[b.id] = b.loss;
+      this.chart.push({ iter: this.snapGrad.iteration, bestA: multi.adam ?? 0, multi }, false);
     } else if (this.stage === 'grid-2d' && this.gridA) {
       const batch = this.algoA === 'rrt-star' ? 6 : 4;
       this.snapGridA = this.gridA.step(batch);
@@ -744,15 +928,20 @@ class OptiVizApp {
   }
 
   private renderCurrentStage(): void {
-    const stepMs = this.stage === 'landscape-3d' ? Math.round(250 / this.speed) : 160;
+    const stepMs = this.stage === 'landscape-3d' ? Math.round(250 / this.speed) : Math.round(140 / this.speed);
     if (this.stage === 'landscape-3d' && this.snapContA) {
       this.view3d.updateSnapshots(
         this.algoA as ContinuousAlgoId,
         this.snapContA,
         this.arenaMode ? (this.algoB as ContinuousAlgoId) : null,
         this.snapContB,
-        stepMs
+        stepMs,
+        this.algoA === 'ga' && this.ga4BeatEnabled ? this.gaBeatIndex : null
       );
+    } else if (this.stage === 'gradient-3d' && this.snapGrad) {
+      this.view3d.updateGradientSnapshot(this.snapGrad, stepMs);
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.snapBridge) {
+      this.viewTsp.updateBridgeData(this.snapBridge);
     } else if (this.stage === 'tsp-2d') {
       this.viewTsp.updateData(this.algoA as TspAlgoId, this.cities, this.snapTspA, this.snapTspB);
     } else if (this.stage === 'grid-2d') {
@@ -908,8 +1097,47 @@ class OptiVizApp {
               <span class="dna-fit-tag" style="color:#10b981;font-weight:700">f=${gm.childFit.toFixed(2)}</span>
             </div>
           </div>
+          ${
+            this.ga4BeatEnabled
+              ? `<div class="ga-beat-strip">
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 0 ? 'active' : ''}">${this.lang === 'zh' ? '① 评估适应度' : '1. Evaluate'}</span>
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 1 ? 'active' : ''}">${this.lang === 'zh' ? '② 适者生存淘汰' : '2. Selection'}</span>
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 2 ? 'active' : ''}">${this.lang === 'zh' ? '③ 剪刀基因交叉' : '3. Crossover'}</span>
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 3 ? 'active' : ''}">${this.lang === 'zh' ? '④ 闪电基因突变' : '4. Mutation'}</span>
+                </div>`
+              : ''
+          }
         `;
       }
+    } else if (this.stage === 'gradient-3d' && this.snapGrad) {
+      narrationEl.textContent = this.snapGrad.narration[this.lang];
+      hud.innerHTML =
+        pill(t.iterLabel, String(this.snapGrad.iteration)) +
+        this.snapGrad.balls
+          .map((b) =>
+            pill(
+              b.id.toUpperCase(),
+              b.loss.toFixed(4),
+              b.id === 'adam' ? 'cyan' : b.id === 'sgd' ? 'rose' : b.id === 'momentum' ? 'gold' : 'emerald'
+            )
+          )
+          .join('');
+      mech.classList.remove('hidden');
+      mech.innerHTML =
+        `<span class="mech-tag"><span class="mech-dot" style="background:#f43f5e"></span>SGD</span>` +
+        `<span class="mech-tag"><span class="mech-dot" style="background:#f59e0b"></span>Momentum</span>` +
+        `<span class="mech-tag"><span class="mech-dot" style="background:#a855f7"></span>RMSProp</span>` +
+        `<span class="mech-tag"><span class="mech-dot" style="background:#38bdf8"></span>Adam</span>`;
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.snapBridge) {
+      const sb = this.snapBridge;
+      narrationEl.textContent = sb.narration[this.lang];
+      hud.innerHTML =
+        pill(this.lang === 'zh' ? '短桥蚁流' : 'Short Bridge', `${sb.shortRatio.toFixed(0)}%`, 'cyan') +
+        pill(this.lang === 'zh' ? '长桥蚁流' : 'Long Bridge', `${sb.longRatio.toFixed(0)}%`, 'rose') +
+        pill('τ Short', sb.tauShort.toFixed(2), 'gold') +
+        pill(this.lang === 'zh' ? '已搬方糖' : 'Sugar', String(sb.sugarCollected), 'emerald');
+      mech.classList.remove('hidden');
+      mech.innerHTML = `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '点击短桥可放巨石堵路测试蚁群重路由!' : 'Click Short Bridge to drop a boulder & watch rerouting!'}</span>`;
     } else if (this.stage === 'tsp-2d' && this.snapTspA) {
       const s = this.snapTspA;
       narrationEl.textContent = s.narration[this.lang];
@@ -985,23 +1213,49 @@ class OptiVizApp {
   }
 
   private loop = (now: number): void => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) * 0.001));
+    this.lastFrameTime = now;
+
     if (this.playing) {
-      const baseMs = this.stage === 'grid-2d' ? 50 : this.stage === 'tsp-2d' ? 280 : 250;
-      const interval = baseMs / this.speed;
-      if (now - this.lastStepTime >= interval) {
-        this.lastStepTime = now;
-        const doneGrid =
-          this.stage === 'grid-2d' &&
-          this.snapGridA?.done &&
-          (!this.arenaMode || this.snapGridB?.done);
-        if (!doneGrid) {
-          this.stepOnce(true);
+      if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.bridgeSim) {
+        // Continuous real-time 60 FPS ant physics for Double-Bridge Experiment
+        this.snapBridge = this.bridgeSim.tick(dt * this.speed);
+        this.viewTsp.updateBridgeData(this.snapBridge);
+        this.bridgeChartTick++;
+        if (this.bridgeChartTick % 12 === 0) {
+          this.chart.push(
+            { iter: Math.round(this.bridgeChartTick / 12), bestA: this.snapBridge.shortRatio, bestB: this.snapBridge.longRatio },
+            true
+          );
+          this.updateHUD();
+        }
+      } else {
+        const baseMs =
+          this.stage === 'grid-2d'
+            ? 50
+            : this.stage === 'gradient-3d'
+              ? 135
+              : this.stage === 'tsp-2d'
+                ? 280
+                : this.algoA === 'ga' && this.ga4BeatEnabled
+                  ? 560
+                  : 250;
+        const interval = baseMs / this.speed;
+        if (now - this.lastStepTime >= interval) {
+          this.lastStepTime = now;
+          const doneGrid =
+            this.stage === 'grid-2d' &&
+            this.snapGridA?.done &&
+            (!this.arenaMode || this.snapGridB?.done);
+          if (!doneGrid) {
+            this.stepOnce(true);
+          }
         }
       }
     }
 
-    // Continuous 60 FPS living bio/physics animation across all 3 stages!
-    if (this.stage === 'landscape-3d') {
+    // Continuous 60 FPS living bio/physics animation across all 4 stages!
+    if (this.stage === 'landscape-3d' || this.stage === 'gradient-3d') {
       this.view3d.renderFrame(now);
     } else if (this.stage === 'tsp-2d') {
       this.viewTsp.renderFrame(now, this.playing);

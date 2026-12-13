@@ -7,7 +7,20 @@
 - License: MIT
 - Tech Stack: TypeScript, Three.js (WebGL), HTML5 Canvas, KaTeX, Vite (100% client-side, zero backend, zero cost)
 
-## Algorithms Covered (13+ Distinct Families, 16 Interactive Modes)
+## Algorithms Covered (17 Distinct Families, 20 Interactive Modes across 4 Stages)
+
+### Stage 4: Deep Learning 3D Gradient Optimizers (4-Ball Simultaneous Race)
+Surfaces: Ill-Conditioned Ravine, Hyperbolic Saddle Point, Rosenbrock Banana Valley, Asymmetric Beale Basin (Shift+Click surface to drop all 4 balls anywhere).
+17. SGD (Vanilla Gradient Descent)
+18. Momentum (Heavy-Ball Inertia)
+19. RMSProp (Adaptive Root-Mean-Square Scaling)
+20. Adam (Adaptive Moment Estimation with Bias Correction)
+
+### Classic Textbook Experiments & Exports
+- Ant Colony Deneubourg Double-Bridge Experiment (Nest <-> Short/Long Bridges <-> Sugar Cube with interactive boulder blocking & dynamic rerouting).
+- GA 4-Beat Micro-Phase Teaching Mode (Evaluate -> Selection -> DNA Crossover -> Mutation).
+- 3D Ecological Props (shimmering water surface for AFSA/WOA, blooming/wilting 3D flowers for ABC).
+- 1-Click 5s Canvas WebM Video Recording, CSV telemetry export, and 2x High-DPI Chart PNG export.
 
 ### Stage 1: 3D Continuous Landscape Optimization
 Benchmarks: Rastrigin, Ackley, Rosenbrock, Sphere, Schwefel + interactive click-to-sculpt custom pits and peaks.
