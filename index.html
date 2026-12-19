@@ -9,7 +9,7 @@
       content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
     />
     <style>body{background:#0e1517;margin:0}#app:not(.ready){display:none}</style>
-    <script type="module" crossorigin src="./assets/index-DYOYP6ip.js"></script>
+    <script type="module" crossorigin src="./assets/index-DZXDJ9jx.js"></script>
   </head>
   <body>
     <div id="app">
@@ -48,6 +48,8 @@
           </button>
           <button class="btn-mode-utility" id="btn-beginner-mode" data-i18n="beginnerMode" aria-keyshortcuts="B">新手模式</button>
           <button class="btn-mode-utility" id="btn-share-experiment" data-i18n="shareExperiment">复制实验链接</button>
+          <button class="btn-mode-utility" id="btn-open-report" data-i18n="reportButton">实验报告</button>
+          <button class="btn-mode-utility" id="btn-history" data-i18n="historyButton">历史</button>
           <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
           <button class="btn-lang" id="btn-lang" title="Switch Language" aria-keyshortcuts="L">EN</button>
           <a
@@ -60,6 +62,7 @@
             GitHub
           </a>
         </div>
+        <div id="history-popover" class="history-popover hidden"></div>
       </header>
 
       <!-- Main 3-Column Studio Workbench -->
@@ -273,6 +276,23 @@
             </div>
           </div>
           <pre class="code-preview"><code id="code-output"></code></pre>
+        </div>
+      </div>
+
+      <div class="modal-backdrop hidden" id="report-modal">
+        <div class="modal-card report-card">
+          <div class="modal-header">
+            <h2 data-i18n="reportTitle">实验报告</h2>
+            <button class="modal-close" id="btn-close-report">×</button>
+          </div>
+          <div class="modal-toolbar">
+            <span class="report-toolbar-note" data-i18n="reportToolbar">当前参数、指标、公式和复现实验链接</span>
+            <div class="modal-actions">
+              <button class="dock-btn dock-btn-primary" id="btn-copy-report" data-i18n="copyReport">复制报告</button>
+              <button class="dock-btn" id="btn-download-report" data-i18n="downloadReport">下载 Markdown</button>
+            </div>
+          </div>
+          <pre class="report-preview" id="report-output"></pre>
         </div>
       </div>
     </div>
