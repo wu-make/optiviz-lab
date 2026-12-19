@@ -25,6 +25,14 @@
   padding: 0;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 html,
 body,
 #app {
@@ -932,6 +940,54 @@ body,
   font-weight: 700;
 }
 
+.timeline-control {
+  min-width: 170px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#timeline-range {
+  width: 92px;
+  accent-color: var(--emerald);
+  cursor: pointer;
+}
+
+#timeline-readout {
+  min-width: 48px;
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: right;
+}
+
+.keyboard-help {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  max-width: min(370px, calc(100% - 28px));
+  padding: 10px 12px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 9px;
+  background: rgba(7, 11, 20, 0.92);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(9px);
+  z-index: 19;
+  color: #dbeafe;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.keyboard-help strong {
+  display: block;
+  color: var(--cyan);
+  margin-bottom: 3px;
+}
+
+.keyboard-help span {
+  color: #cbd5e1;
+}
+
 /* ===== Right Panel: Metrics, Narration, KaTeX Principle Card ===== */
 .chart-legend {
   display: flex;
@@ -1445,6 +1501,18 @@ body,
   .viewport-wrap {
     height: 56vh;
     min-height: 360px;
+  }
+  .playback-dock {
+    left: 10px;
+    right: 10px;
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .timeline-control {
+    flex-basis: 100%;
+    justify-content: center;
+    padding-top: 3px;
   }
 }
 

@@ -728,6 +728,10 @@ export const TEXT: Record<Language, Record<string, string>> = {
     shareCopied: '链接已复制',
     clarityMode: '简洁地形',
     clarityModeOn: '恢复地形细节',
+    shortcutsButton: '快捷键',
+    timelineLabel: '回放步骤',
+    shortcutsTitle: '键盘快捷键',
+    shortcutsBody: '空格 播放/暂停 · → 单步 +1 · R 重置 · B 新手模式 · L 中英切换 · ? 显示帮助',
   },
   en: {
     subtitle: 'Interactive Visual Algorithm Principle Lab',
@@ -800,5 +804,9 @@ export const TEXT: Record<Language, Record<string, string>> = {
     shareCopied: 'Link copied',
     clarityMode: 'Clear terrain',
     clarityModeOn: 'Restore terrain detail',
+    shortcutsButton: 'Keys',
+    timelineLabel: 'Replay step',
+    shortcutsTitle: 'Keyboard shortcuts',
+    shortcutsBody: 'Space play/pause · → step +1 · R reset · B beginner mode · L language · ? help',
   },
 };

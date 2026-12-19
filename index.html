@@ -45,9 +45,10 @@
             <span>&lt;/&gt;</span>
             <span id="btn-export-short">Code</span>
           </button>
-          <button class="btn-mode-utility" id="btn-beginner-mode" data-i18n="beginnerMode">新手模式</button>
+          <button class="btn-mode-utility" id="btn-beginner-mode" data-i18n="beginnerMode" aria-keyshortcuts="B">新手模式</button>
           <button class="btn-mode-utility" id="btn-share-experiment" data-i18n="shareExperiment">复制实验链接</button>
-          <button class="btn-lang" id="btn-lang" title="Switch Language">EN</button>
+          <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
+          <button class="btn-lang" id="btn-lang" title="Switch Language" aria-keyshortcuts="L">EN</button>
           <a
             class="btn-github"
             href="https://github.com/wu-make/optiviz-lab"
@@ -150,9 +151,9 @@
 
           <!-- Bottom Floating Playback Controls -->
           <div class="playback-dock">
-            <button class="dock-btn dock-btn-primary" id="btn-play">▶ <span id="play-label">播放</span></button>
-            <button class="dock-btn" id="btn-step" data-i18n="step">单步 +1</button>
-            <button class="dock-btn" id="btn-reset" data-i18n="reset">重置</button>
+            <button class="dock-btn dock-btn-primary" id="btn-play" aria-keyshortcuts="Space">▶ <span id="play-label">播放</span></button>
+            <button class="dock-btn" id="btn-step" data-i18n="step" aria-keyshortcuts="ArrowRight">单步 +1</button>
+            <button class="dock-btn" id="btn-reset" data-i18n="reset" aria-keyshortcuts="R">重置</button>
             <div class="dock-divider"></div>
             <div class="speed-group">
               <span class="speed-caption" data-i18n="speedLabel">速度</span>
@@ -162,10 +163,16 @@
               <button class="speed-pill" data-speed="2">2x</button>
               <button class="speed-pill" data-speed="4">4x</button>
             </div>
+            <div class="timeline-control">
+              <span class="speed-caption" data-i18n="timelineLabel">回放步骤</span>
+              <input id="timeline-range" type="range" min="0" max="120" value="0" step="1" aria-label="回放步骤" />
+              <output id="timeline-readout">0 / 120</output>
+            </div>
             <div class="dock-divider"></div>
             <button class="dock-btn hidden" id="btn-ga-4beat" data-i18n="ga4BeatBtn">🎬 四拍分幕教学</button>
             <button class="dock-btn dock-btn-rec" id="btn-record-video" data-i18n="recordBtn">🎥 录屏 5s</button>
           </div>
+          <div id="keyboard-help" class="keyboard-help hidden"></div>
         </section>
 
         <!-- Right Principle & Metrics Panel -->

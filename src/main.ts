@@ -128,6 +128,7 @@ class OptiVizApp {
   private noteFontScale = 1;
   private beginnerMode = false;
   private terrainClarity = false;
+  private timelineMax = 120;
 
   // Views
   private view3d: Landscape3DView;
@@ -190,6 +191,8 @@ class OptiVizApp {
       this.renderCurrentStage();
       this.updateHUD();
       this.updatePlayButton();
+      this.syncTimelineUI();
+      this.syncShareUrl();
     } else {
       // Seed 1 initial step so overlays & chart are alive immediately
       this.stepOnce(true);
@@ -297,10 +300,66 @@ class OptiVizApp {
       this.gradCustomStart = [Number(encodedGradStart[0]), Number(encodedGradStart[1])];
     }
     const stepsParam = Number(q.get('steps'));
+    if (Number.isFinite(stepsParam) && stepsParam > 0) this.timelineMax = Math.max(this.timelineMax, Math.min(400, Math.round(stepsParam)));
     return Number.isFinite(stepsParam) && stepsParam > 0 ? Math.min(400, Math.round(stepsParam)) : 0;
   }
 
   private bindUI(): void {
+    const timeline = document.getElementById('timeline-range') as HTMLInputElement;
+    timeline.max = String(this.timelineMax);
+    timeline.addEventListener('input', () => {
+      this.seekTimeline(Number(timeline.value));
+    });
+
+    document.getElementById('btn-shortcuts')!.addEventListener('click', () => {
+      const help = document.getElementById('keyboard-help')!;
+      help.classList.toggle('hidden');
+      this.renderShortcutHelp();
+    });
+
+    window.addEventListener('keydown', (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(target.tagName)) return;
+      if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+        event.preventDefault();
+        const help = document.getElementById('keyboard-help')!;
+        help.classList.toggle('hidden');
+        this.renderShortcutHelp();
+        return;
+      }
+      if (event.key === ' ') {
+        event.preventDefault();
+        this.playing = !this.playing;
+        this.updatePlayButton();
+        this.syncShareUrl();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        this.playing = false;
+        this.updatePlayButton();
+        this.stepOnce(true);
+        this.syncShareUrl();
+      } else if (event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        this.resetSolvers();
+      } else if (event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        this.beginnerMode = !this.beginnerMode;
+        this.syncBeginnerMode();
+        this.syncShareUrl();
+      } else if (event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        this.lang = this.lang === 'zh' ? 'en' : 'zh';
+        this.applyLanguage();
+        this.syncStageUI();
+        this.syncBridgeStoneBtn();
+        this.renderCurrentStage();
+        this.updateHUD();
+        this.updatePlayButton();
+        this.renderShortcutHelp();
+        this.syncShareUrl();
+      }
+    });
+
     // Stage tabs
     document.querySelectorAll<HTMLButtonElement>('.stage-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -704,6 +763,42 @@ class OptiVizApp {
     });
   }
 
+  private currentIteration(): number {
+    if (this.stage === 'landscape-3d') return this.snapContA?.iteration ?? 0;
+    if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') return this.snapBridge?.iteration ?? 0;
+    if (this.stage === 'tsp-2d') return this.snapTspA?.iteration ?? 0;
+    if (this.stage === 'grid-2d') return this.snapGridA?.iteration ?? 0;
+    return this.snapGrad?.iteration ?? 0;
+  }
+
+  private syncTimelineUI(): void {
+    const input = document.getElementById('timeline-range') as HTMLInputElement | null;
+    const output = document.getElementById('timeline-readout');
+    if (!input || !output) return;
+    input.max = String(this.timelineMax);
+    const current = Math.min(this.timelineMax, this.currentIteration());
+    input.value = String(current);
+    output.textContent = `${current} / ${this.timelineMax}`;
+  }
+
+  private seekTimeline(target: number): void {
+    const stepTarget = Math.max(0, Math.min(this.timelineMax, Math.round(target)));
+    this.playing = false;
+    this.updatePlayButton();
+    this.resetSolvers();
+    for (let i = 0; i < stepTarget; i++) this.stepOnce(false);
+    this.renderCurrentStage();
+    this.updateHUD();
+    this.syncTimelineUI();
+    this.syncShareUrl();
+  }
+
+  private renderShortcutHelp(): void {
+    const help = document.getElementById('keyboard-help');
+    if (!help || help.classList.contains('hidden')) return;
+    help.innerHTML = `<strong>${TEXT[this.lang].shortcutsTitle}</strong><span>${TEXT[this.lang].shortcutsBody}</span>`;
+  }
+
   private buildShareUrl(): string {
     const url = new URL(window.location.href);
     url.search = '';
@@ -714,6 +809,8 @@ class OptiVizApp {
     q.set('lang', this.lang);
     q.set('seed', String(this.seed));
     q.set('p', encodeShareState(this.paramsA));
+    const currentStep = this.currentIteration();
+    if (currentStep > 0) q.set('steps', String(currentStep));
     if (this.arenaMode) q.set('arena', '1');
     if (!this.playing) q.set('paused', '1');
     if (this.beginnerMode) q.set('beginner', '1');
@@ -990,10 +1087,13 @@ class OptiVizApp {
       input.max = String(p.max);
       input.step = String(p.step);
       input.value = String(curVal);
+      input.setAttribute('aria-label', p.label[this.lang]);
+      input.setAttribute('aria-valuetext', valSpan.textContent);
       input.addEventListener('input', () => {
         const v = Number(input.value);
         this.paramsA[p.key] = v;
         valSpan.textContent = Number.isInteger(p.step) ? String(Math.round(v)) : v.toFixed(p.step < 0.01 ? 3 : 2);
+        input.setAttribute('aria-valuetext', valSpan.textContent);
         this.resetSolvers();
       });
 
@@ -1293,6 +1393,7 @@ class OptiVizApp {
 
     this.renderCurrentStage();
     this.updateHUD();
+    this.syncTimelineUI();
     this.syncShareUrl();
   }
 
@@ -1304,6 +1405,7 @@ class OptiVizApp {
         if (this.gaBeatIndex !== 0 && this.snapContA && this.snapContA.iteration > 0) {
           this.renderCurrentStage();
           this.updateHUD();
+          this.syncTimelineUI();
           return;
         }
       }
@@ -1359,6 +1461,7 @@ class OptiVizApp {
       this.renderCurrentStage();
       this.updateHUD();
     }
+    this.syncTimelineUI();
   }
 
   private renderCurrentStage(): void {
