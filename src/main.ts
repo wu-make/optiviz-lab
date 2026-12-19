@@ -71,6 +71,12 @@ function decodeShareState<T>(raw: string | null): T | undefined {
   }
 }
 
+interface SavedExperiment {
+  label: string;
+  url: string;
+  savedAt: number;
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -129,6 +135,7 @@ class OptiVizApp {
   private beginnerMode = false;
   private terrainClarity = false;
   private timelineMax = 120;
+  private recentExperiments: SavedExperiment[] = [];
 
   // Views
   private view3d: Landscape3DView;
@@ -178,6 +185,7 @@ class OptiVizApp {
 
     const urlSteps = this.parseUrlQuery();
     this.view3d.setTerrainClarity(this.terrainClarity);
+    this.loadHistory();
     this.bindUI();
     this.applyLanguage();
     this.syncStageUI();
@@ -315,6 +323,28 @@ class OptiVizApp {
       const help = document.getElementById('keyboard-help')!;
       help.classList.toggle('hidden');
       this.renderShortcutHelp();
+    });
+
+    document.getElementById('btn-open-report')!.addEventListener('click', () => {
+      this.renderReport();
+      document.getElementById('report-modal')!.classList.remove('hidden');
+      this.recordCurrentExperiment();
+    });
+    document.getElementById('btn-close-report')!.addEventListener('click', () => {
+      document.getElementById('report-modal')!.classList.add('hidden');
+    });
+    document.getElementById('report-modal')!.addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) document.getElementById('report-modal')!.classList.add('hidden');
+    });
+    document.getElementById('btn-copy-report')!.addEventListener('click', () => {
+      void this.copyReport();
+    });
+    document.getElementById('btn-download-report')!.addEventListener('click', () => this.downloadReport());
+
+    document.getElementById('btn-history')!.addEventListener('click', () => {
+      const popover = document.getElementById('history-popover')!;
+      popover.classList.toggle('hidden');
+      this.renderHistoryPopover();
     });
 
     window.addEventListener('keydown', (event) => {
@@ -797,6 +827,181 @@ class OptiVizApp {
     const help = document.getElementById('keyboard-help');
     if (!help || help.classList.contains('hidden')) return;
     help.innerHTML = `<strong>${TEXT[this.lang].shortcutsTitle}</strong><span>${TEXT[this.lang].shortcutsBody}</span>`;
+  }
+
+  private stageLabel(): string {
+    const keys: Record<StageId, string> = {
+      'landscape-3d': 'stage3d',
+      'tsp-2d': 'stageTsp',
+      'grid-2d': 'stageGrid',
+      'gradient-3d': 'stageGrad',
+    };
+    return TEXT[this.lang][keys[this.stage]];
+  }
+
+  private reportMetrics(): string[] {
+    if (this.stage === 'landscape-3d' && this.snapContA) {
+      return [
+        `${TEXT[this.lang].bestFit}: ${this.snapContA.bestFitness.toFixed(6)}`,
+        `${TEXT[this.lang].meanFit}: ${this.snapContA.meanFitness.toFixed(6)}`,
+        `${TEXT[this.lang].diversity}: ${this.snapContA.diversity.toFixed(2)}%`,
+        `${TEXT[this.lang].nfeLabel}: ${this.snapContA.nfe}`,
+      ];
+    }
+    if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.snapBridge) {
+      return [
+        `${this.lang === 'zh' ? '短桥蚁流' : 'Short bridge traffic'}: ${this.snapBridge.shortRatio.toFixed(2)}%`,
+        `${this.lang === 'zh' ? '长桥蚁流' : 'Long bridge traffic'}: ${this.snapBridge.longRatio.toFixed(2)}%`,
+        `τ short: ${this.snapBridge.tauShort.toFixed(4)}`,
+        `${this.lang === 'zh' ? '已搬方糖' : 'Sugar delivered'}: ${this.snapBridge.sugarCollected}`,
+      ];
+    }
+    if (this.stage === 'tsp-2d' && this.snapTspA) {
+      return [
+        `${this.lang === 'zh' ? '最短路线' : 'Best route'}: ${this.snapTspA.bestLength.toFixed(6)}`,
+        `${this.lang === 'zh' ? '当前路线' : 'Current route'}: ${this.snapTspA.currentLength.toFixed(6)}`,
+        `${this.lang === 'zh' ? '平均路线' : 'Mean route'}: ${this.snapTspA.meanLength.toFixed(6)}`,
+        `${this.lang === 'zh' ? '城市数' : 'Cities'}: ${this.cities.length}`,
+      ];
+    }
+    if (this.stage === 'grid-2d' && this.snapGridA) {
+      return [
+        `${TEXT[this.lang].visitedLabel}: ${this.snapGridA.visitedCount}`,
+        `Open: ${this.snapGridA.openCount}`,
+        `${TEXT[this.lang].pathLenLabel}: ${this.snapGridA.found ? this.snapGridA.pathLength.toFixed(4) : '--'}`,
+        `${this.lang === 'zh' ? '是否找到' : 'Found'}: ${this.snapGridA.found ? 'yes' : 'no'}`,
+      ];
+    }
+    if (this.snapGrad) {
+      return this.snapGrad.balls.map((ball) => `${ball.id.toUpperCase()} loss: ${ball.loss.toFixed(6)}`);
+    }
+    return [];
+  }
+
+  private currentNarration(): string {
+    if (this.stage === 'landscape-3d') return this.snapContA?.narration[this.lang] ?? '';
+    if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') return this.snapBridge?.narration[this.lang] ?? '';
+    if (this.stage === 'tsp-2d') return this.snapTspA?.narration[this.lang] ?? '';
+    if (this.stage === 'grid-2d') return this.snapGridA?.narration[this.lang] ?? '';
+    return this.snapGrad?.narration[this.lang] ?? '';
+  }
+
+  private renderReport(): void {
+    const params = ALGO_SPECS[this.algoA].params
+      .map((spec) => `- ${spec.label[this.lang]}: ${this.paramsA[spec.key] ?? spec.defaultValue}`)
+      .join('\n');
+    const report = [
+      `# OptiViz-Lab ${this.lang === 'zh' ? '实验报告' : 'Experiment Report'}`,
+      '',
+      `- ${this.lang === 'zh' ? '生成时间' : 'Generated'}: ${new Date().toISOString()}`,
+      `- ${this.lang === 'zh' ? '舞台' : 'Stage'}: ${this.stageLabel()}`,
+      `- ${this.lang === 'zh' ? '主算法' : 'Algorithm'}: ${ALGO_SPECS[this.algoA].name[this.lang]}`,
+      `- ${this.lang === 'zh' ? '场景' : 'Problem'}: ${this.stage === 'landscape-3d' ? this.landscapeId : this.stage === 'tsp-2d' ? this.tspMapId : this.stage === 'grid-2d' ? this.gridPresetId : this.gradSurfaceId}`,
+      `- Seed: ${this.seed}`,
+      `- ${this.lang === 'zh' ? '回放步骤' : 'Replay step'}: ${this.currentIteration()}`,
+      '',
+      `## ${this.lang === 'zh' ? '参数' : 'Parameters'}`,
+      params || `- ${TEXT[this.lang].noParams}`,
+      '',
+      `## ${this.lang === 'zh' ? '当前指标' : 'Current metrics'}`,
+      this.reportMetrics().map((line) => `- ${line}`).join('\n'),
+      '',
+      `## ${this.lang === 'zh' ? '公式与当前操作' : 'Formula and current operation'}`,
+      `- ${this.lang === 'zh' ? '公式' : 'Formula'}: ${ALGO_SPECS[this.algoA].formulaLatex}`,
+      `- ${this.lang === 'zh' ? '操作' : 'Operation'}: ${document.getElementById('formula-operation')?.textContent ?? ''}`,
+      `- ${this.lang === 'zh' ? '解说' : 'Narration'}: ${this.currentNarration()}`,
+      '',
+      `## ${this.lang === 'zh' ? '复现链接' : 'Replay link'}`,
+      this.buildShareUrl(),
+    ].join('\n');
+    document.getElementById('report-output')!.textContent = report;
+  }
+
+  private async copyReport(): Promise<void> {
+    const report = document.getElementById('report-output')?.textContent ?? '';
+    try {
+      await navigator.clipboard.writeText(report);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = report;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    const btn = document.getElementById('btn-copy-report');
+    if (!btn) return;
+    const previous = btn.textContent;
+    btn.textContent = TEXT[this.lang].reportCopied;
+    setTimeout(() => (btn.textContent = previous ?? TEXT[this.lang].copyReport), 1500);
+  }
+
+  private downloadReport(): void {
+    const report = document.getElementById('report-output')?.textContent ?? '';
+    const blob = new Blob([report], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `optiviz_${this.stage}_${this.algoA}_step${this.currentIteration()}_seed${this.seed}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private loadHistory(): void {
+    try {
+      const raw = localStorage.getItem('optiviz.recentExperiments.v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        this.recentExperiments = parsed.filter((item): item is SavedExperiment =>
+          item && typeof item.label === 'string' && typeof item.url === 'string' && Number.isFinite(item.savedAt)
+        ).slice(0, 5);
+      }
+    } catch {
+      this.recentExperiments = [];
+    }
+  }
+
+  private persistHistory(): void {
+    try {
+      localStorage.setItem('optiviz.recentExperiments.v1', JSON.stringify(this.recentExperiments));
+    } catch {
+      // Private browsing can disable local storage. The current session still works.
+    }
+  }
+
+  private recordCurrentExperiment(): void {
+    const url = this.buildShareUrl();
+    const label = `${ALGO_SPECS[this.algoA].shortName} · ${this.stageLabel()} · ${TEXT[this.lang].historyStep} ${this.currentIteration()}`;
+    this.recentExperiments = [{ label, url, savedAt: Date.now() }, ...this.recentExperiments.filter((item) => item.url !== url)].slice(0, 5);
+    this.persistHistory();
+    this.renderHistoryPopover();
+  }
+
+  private renderHistoryPopover(): void {
+    const popover = document.getElementById('history-popover');
+    if (!popover || popover.classList.contains('hidden')) return;
+    const rows = this.recentExperiments.length
+      ? this.recentExperiments.map((item, index) => `<button class="history-item" data-history-index="${index}">${item.label}</button>`).join('')
+      : `<div class="history-empty">${TEXT[this.lang].historyEmpty}</div>`;
+    popover.innerHTML = `
+      <div class="history-head"><strong>${TEXT[this.lang].historyTitle}</strong><button class="history-clear" id="btn-clear-history">${TEXT[this.lang].clearHistory}</button></div>
+      <button class="history-save" id="btn-save-history">＋ ${TEXT[this.lang].saveHistory}</button>
+      <div class="history-list">${rows}</div>
+    `;
+    document.getElementById('btn-save-history')?.addEventListener('click', () => this.recordCurrentExperiment());
+    document.getElementById('btn-clear-history')?.addEventListener('click', () => {
+      this.recentExperiments = [];
+      this.persistHistory();
+      this.renderHistoryPopover();
+    });
+    popover.querySelectorAll<HTMLButtonElement>('[data-history-index]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const item = this.recentExperiments[Number(button.dataset.historyIndex)];
+        if (item) window.location.href = item.url;
+      });
+    });
   }
 
   private buildShareUrl(): string {
