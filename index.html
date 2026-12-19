@@ -45,6 +45,8 @@
             <span>&lt;/&gt;</span>
             <span id="btn-export-short">Code</span>
           </button>
+          <button class="btn-mode-utility" id="btn-beginner-mode" data-i18n="beginnerMode">新手模式</button>
+          <button class="btn-mode-utility" id="btn-share-experiment" data-i18n="shareExperiment">复制实验链接</button>
           <button class="btn-lang" id="btn-lang" title="Switch Language">EN</button>
           <a
             class="btn-github"
@@ -88,6 +90,7 @@
               <button class="tool-btn active" data-tool="orbit" data-i18n="toolOrbit">旋转视角</button>
               <button class="tool-btn" data-tool="pit" data-i18n="toolPit">点地形挖深坑</button>
               <button class="tool-btn" data-tool="peak" data-i18n="toolPeak">点地形造山峰</button>
+              <button class="tool-btn tool-btn-clarity" id="btn-toggle-3d-clarity" data-i18n="clarityMode">简洁地形</button>
               <button class="tool-btn tool-btn-muted" id="btn-clear-bumps" data-i18n="clearBumps">清空自绘地形</button>
             </div>
             <div class="canvas-hint hidden" id="hint-tsp" data-i18n="tspHint"></div>
@@ -125,6 +128,7 @@
         <!-- Center Visual Viewport -->
         <section class="viewport-wrap">
           <div id="stage-container" class="stage-container"></div>
+          <div id="beginner-guide" class="beginner-guide hidden"></div>
 
           <!-- Top-left Live Telemetry & Mechanistic HUD -->
           <div class="hud-top">
@@ -197,6 +201,7 @@
             <div class="formula-card">
               <div class="formula-label" data-i18n="formulaLabel">核心数学公式</div>
               <div class="katex-slot" id="card-formula"></div>
+              <div class="formula-operation" id="formula-operation"></div>
             </div>
 
             <div class="card-block">

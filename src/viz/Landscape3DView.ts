@@ -65,6 +65,7 @@ export class Landscape3DView {
   private maxZ = 1;
   private readonly worldHalf = 3.2;
   private readonly maxWorldHeight = 2.1;
+  private terrainClarity = false;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -155,7 +156,8 @@ export class Landscape3DView {
     const wz = ((y - lo) / span - 0.5) * 2 * this.worldHalf;
     const val = fVal ?? this.evalActiveSurface(x, y);
     const normH = (val - this.minZ) / Math.max(1e-5, this.maxZ - this.minZ);
-    const wy = Math.max(0, Math.min(1.12, normH)) * this.maxWorldHeight;
+    const heightScale = this.terrainClarity ? this.maxWorldHeight * 0.62 : this.maxWorldHeight;
+    const wy = Math.max(0, Math.min(1.12, normH)) * heightScale;
     return new THREE.Vector3(wx, wy, wz);
   }
 
@@ -202,7 +204,7 @@ export class Landscape3DView {
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const t = (vals[i] - this.minZ) / (this.maxZ - this.minZ);
-      pos.setY(i, t * this.maxWorldHeight);
+      pos.setY(i, t * (this.terrainClarity ? this.maxWorldHeight * 0.62 : this.maxWorldHeight));
       heightToColor(t, c);
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
@@ -231,6 +233,7 @@ export class Landscape3DView {
       })
     );
     wire.position.y = 0.004;
+    wire.visible = !this.terrainClarity;
     this.terrainGroup.add(wire);
 
     // Golden Food/Optimum Beacon at analytical global optimum
@@ -287,7 +290,7 @@ export class Landscape3DView {
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const t = (vals[i] - this.minZ) / (this.maxZ - this.minZ);
-      pos.setY(i, t * this.maxWorldHeight);
+      pos.setY(i, t * (this.terrainClarity ? this.maxWorldHeight * 0.62 : this.maxWorldHeight));
       // Distinct deep-learning contour palette: deep midnight -> cobalt -> teal -> amber-coral
       heightToColor(t, c);
       colors[i * 3] = c.r;
@@ -319,6 +322,7 @@ export class Landscape3DView {
       })
     );
     wire.position.y = 0.004;
+    wire.visible = !this.terrainClarity;
     this.terrainGroup.add(wire);
   }
 
@@ -348,6 +352,7 @@ export class Landscape3DView {
         metalness: 0.5,
       });
       const mesh = new THREE.Mesh(this.dlBallGeom, mat);
+      this.promoteToForeground(mesh);
       mesh.position.copy(fromPos);
       this.agentsGroup.add(mesh);
 
@@ -369,6 +374,7 @@ export class Landscape3DView {
         );
       }
     }
+    this.promoteToForeground(this.overlayGroup);
   }
 
   public updateSnapshots(
@@ -403,6 +409,8 @@ export class Landscape3DView {
     }
 
     this.renderMechanisticOverlay(snapA, gaBeat);
+    this.promoteToForeground(this.agentsGroup);
+    this.promoteToForeground(this.overlayGroup);
   }
 
   /** Renders algorithm-specific 3D ecological props: shimmering water plane (AFSA/WOA) & blooming/wilting flowers (ABC) */
@@ -521,6 +529,7 @@ export class Landscape3DView {
 
       const scaleMult = i === 0 && isPrimary && algoId !== 'sa' ? 1.28 : 1.02;
       const actor = createBioActor(algoId, primaryHex, isPrimary ? a.role : undefined, scaleMult);
+      this.promoteToForeground(actor.root);
       actor.root.position.copy(fromPos);
       actor.root.rotation.y = heading;
       this.agentsGroup.add(actor.root);
@@ -567,6 +576,7 @@ export class Landscape3DView {
       })
     );
     bestMesh.position.copy(bestPos);
+    this.promoteToForeground(bestMesh);
     this.agentsGroup.add(bestMesh);
   }
 
@@ -799,6 +809,12 @@ export class Landscape3DView {
     if (visible) this.resize();
   }
 
+  public setTerrainClarity(enabled: boolean): void {
+    this.terrainClarity = enabled;
+    if (this.mode === 'gradient') this.rebuildGradientSurface(this.gradientSurfaceId);
+    else this.rebuildTerrain(this.landscapeId, this.bumps);
+  }
+
   public resize = (): void => {
     const w = this.container.clientWidth || 760;
     const h = Math.max(1, this.container.clientHeight || 560);
@@ -826,5 +842,19 @@ export class Landscape3DView {
       else if (m.material) m.material.dispose();
     });
     group.clear();
+  }
+
+  private promoteToForeground(object: THREE.Object3D): void {
+    object.renderOrder = 30;
+    object.traverse((child) => {
+      child.renderOrder = 30;
+      const mesh = child as THREE.Mesh;
+      if (!mesh.material) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        material.depthTest = false;
+        material.depthWrite = false;
+      }
+    });
   }
 }

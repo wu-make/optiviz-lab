@@ -51,6 +51,26 @@ function renderLatex(el: HTMLElement, latex: string): void {
   }
 }
 
+function encodeShareState(value: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeShareState<T>(raw: string | null): T | undefined {
+  if (!raw) return undefined;
+  try {
+    const normalized = raw.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch {
+    return undefined;
+  }
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -69,6 +89,7 @@ class OptiVizApp {
   private gridWorld: GridWorld = createGridPreset('u-trap', 38, 24, 42);
   private gradSurfaceId: GradientSurfaceId = 'ravine';
   private gradCustomStart: [number, number] | undefined = undefined;
+  private bridgeShortBlocked = false;
 
   // GA 4-Beat Teaching Mode state (0=Evaluate, 1=Selection, 2=Crossover, 3=Mutation)
   private ga4BeatEnabled = false;
@@ -105,6 +126,8 @@ class OptiVizApp {
   private codeLang: CodeTargetLang = 'python';
   private recorder = new CanvasVideoRecorder();
   private noteFontScale = 1;
+  private beginnerMode = false;
+  private terrainClarity = false;
 
   // Views
   private view3d: Landscape3DView;
@@ -141,16 +164,19 @@ class OptiVizApp {
     this.viewTsp.onToggleBridgeStone = () => {
       if (!this.bridgeSim) return;
       this.bridgeSim.toggleShortBridgeBlock();
+      this.bridgeShortBlocked = this.bridgeSim.shortBlocked;
       this.snapBridge = this.bridgeSim.getSnapshot();
       this.syncBridgeStoneBtn();
       this.viewTsp.updateBridgeData(this.snapBridge);
       this.updateHUD();
+      this.syncShareUrl();
     };
     this.viewGrid.onWorldEdited = () => {
       this.resetSolvers();
     };
 
     const urlSteps = this.parseUrlQuery();
+    this.view3d.setTerrainClarity(this.terrainClarity);
     this.bindUI();
     this.applyLanguage();
     this.syncStageUI();
@@ -196,6 +222,9 @@ class OptiVizApp {
 
     if (q.get('arena') === '1') this.arenaMode = true;
     if (q.get('paused') === '1') this.playing = false;
+    if (q.get('beginner') === '1') this.beginnerMode = true;
+    if (q.get('clarity') === '1') this.terrainClarity = true;
+    if (q.get('bridge') === '1') this.bridgeShortBlocked = true;
 
     const seedParam = Number(q.get('seed'));
     if (Number.isFinite(seedParam) && seedParam >= 1) this.seed = Math.round(seedParam);
@@ -223,6 +252,50 @@ class OptiVizApp {
     if (q.get('ga4beat') === '1') this.ga4BeatEnabled = true;
 
     this.paramsA = defaultParamsFor(this.algoA);
+    const encodedParams = decodeShareState<Record<string, unknown>>(q.get('p'));
+    if (encodedParams) {
+      for (const key of Object.keys(this.paramsA)) {
+        const value = Number(encodedParams[key]);
+        if (Number.isFinite(value)) this.paramsA[key] = value;
+      }
+    }
+
+    const encodedBumps = decodeShareState<unknown>(q.get('bumps'));
+    if (Array.isArray(encodedBumps)) {
+      this.customBumps = encodedBumps.filter((b): b is CustomBump => {
+        if (!b || typeof b !== 'object') return false;
+        const item = b as Record<string, unknown>;
+        return ['x', 'y', 'amplitude', 'sigma'].every((key) => Number.isFinite(Number(item[key])));
+      }).map((b) => ({ x: Number(b.x), y: Number(b.y), amplitude: Number(b.amplitude), sigma: Number(b.sigma) }));
+    }
+
+    const encodedCities = decodeShareState<unknown>(q.get('cities'));
+    if (Array.isArray(encodedCities) && encodedCities.length >= 4) {
+      const nextCities = encodedCities.filter((city): city is CityNode => {
+        if (!city || typeof city !== 'object') return false;
+        const item = city as Record<string, unknown>;
+        return Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y));
+      }).map((city) => ({ x: Number(city.x), y: Number(city.y), name: typeof city.name === 'string' ? city.name : undefined }));
+      if (nextCities.length >= 4) this.cities = nextCities;
+    }
+
+    const encodedWalls = decodeShareState<unknown>(q.get('walls'));
+    const encodedStart = decodeShareState<unknown>(q.get('gs'));
+    const encodedGoal = decodeShareState<unknown>(q.get('gg'));
+    if (Array.isArray(encodedWalls) && encodedWalls.length === this.gridWorld.walls.length) {
+      this.gridWorld.walls.set(encodedWalls.map((value) => Number(value) ? 1 : 0));
+    }
+    if (Array.isArray(encodedStart) && encodedStart.length === 2 && encodedStart.every((v) => Number.isFinite(Number(v)))) {
+      this.gridWorld.start = [Math.round(Number(encodedStart[0])), Math.round(Number(encodedStart[1]))];
+    }
+    if (Array.isArray(encodedGoal) && encodedGoal.length === 2 && encodedGoal.every((v) => Number.isFinite(Number(v)))) {
+      this.gridWorld.goal = [Math.round(Number(encodedGoal[0])), Math.round(Number(encodedGoal[1]))];
+    }
+
+    const encodedGradStart = decodeShareState<unknown>(q.get('start'));
+    if (Array.isArray(encodedGradStart) && encodedGradStart.length === 2 && encodedGradStart.every((v) => Number.isFinite(Number(v)))) {
+      this.gradCustomStart = [Number(encodedGradStart[0]), Number(encodedGradStart[1])];
+    }
     const stepsParam = Number(q.get('steps'));
     return Number.isFinite(stepsParam) && stepsParam > 0 ? Math.min(400, Math.round(stepsParam)) : 0;
   }
@@ -264,6 +337,7 @@ class OptiVizApp {
       this.renderCurrentStage();
       this.updateHUD();
       this.updatePlayButton();
+      this.syncShareUrl();
     });
 
     // Problem selector
@@ -276,6 +350,7 @@ class OptiVizApp {
         this.updateProblemFormula();
       } else if (this.stage === 'tsp-2d') {
         this.tspMapId = val as TspMapId;
+        if (this.tspMapId !== 'double-bridge') this.bridgeShortBlocked = false;
         if (this.tspMapId === 'double-bridge') {
           this.algoA = 'aco';
           this.paramsA = defaultParamsFor('aco');
@@ -309,6 +384,17 @@ class OptiVizApp {
       document.getElementById('btn-ga-4beat')!.classList.toggle('active-toggle', this.ga4BeatEnabled);
       this.renderCurrentStage();
       this.updateHUD();
+      this.syncShareUrl();
+    });
+
+    document.getElementById('btn-beginner-mode')!.addEventListener('click', () => {
+      this.beginnerMode = !this.beginnerMode;
+      this.syncBeginnerMode();
+      this.syncShareUrl();
+    });
+
+    document.getElementById('btn-share-experiment')!.addEventListener('click', () => {
+      void this.copyShareUrl();
     });
 
     // P2 Exports: CSV, High-DPI Chart PNG, and 5-Second Canvas WebM Video Recording
@@ -376,6 +462,13 @@ class OptiVizApp {
       this.resetSolvers();
     });
 
+    document.getElementById('btn-toggle-3d-clarity')!.addEventListener('click', () => {
+      this.terrainClarity = !this.terrainClarity;
+      this.view3d.setTerrainClarity(this.terrainClarity);
+      this.syncStageUI();
+      this.syncShareUrl();
+    });
+
     document.getElementById('btn-clear-walls')!.addEventListener('click', () => {
       this.gridWorld.walls.fill(0);
       this.resetSolvers();
@@ -405,12 +498,14 @@ class OptiVizApp {
     document.getElementById('btn-play')!.addEventListener('click', () => {
       this.playing = !this.playing;
       this.updatePlayButton();
+      this.syncShareUrl();
     });
 
     document.getElementById('btn-step')!.addEventListener('click', () => {
       this.playing = false;
       this.updatePlayButton();
       this.stepOnce(true);
+      this.syncShareUrl();
     });
 
     document.getElementById('btn-reset')!.addEventListener('click', () => {
@@ -482,6 +577,7 @@ class OptiVizApp {
 
   private switchStage(nextStage: StageId): void {
     this.stage = nextStage;
+    if (nextStage !== 'tsp-2d') this.bridgeShortBlocked = false;
     const algos = STAGE_ALGOS[nextStage];
     this.algoA = algos[0];
     this.algoB = algos[1] ?? algos[0];
@@ -513,6 +609,10 @@ class OptiVizApp {
     this.viewGrid.setVisible(this.stage === 'grid-2d');
 
     document.getElementById('tools-3d')!.classList.toggle('hidden', this.stage !== 'landscape-3d');
+    const clarityBtn = document.getElementById('btn-toggle-3d-clarity') as HTMLButtonElement;
+    clarityBtn.classList.toggle('hidden', !is3d);
+    clarityBtn.classList.toggle('active-toggle', this.terrainClarity);
+    clarityBtn.textContent = this.terrainClarity ? TEXT[this.lang].clarityModeOn : TEXT[this.lang].clarityMode;
     document.getElementById('hint-tsp')!.classList.toggle('hidden', this.stage !== 'tsp-2d' || isBridge);
     document.getElementById('tools-bridge')!.classList.toggle('hidden', !isBridge);
     document.getElementById('hint-grad')!.classList.toggle('hidden', this.stage !== 'gradient-3d');
@@ -529,6 +629,7 @@ class OptiVizApp {
     this.renderParamsUI();
     this.renderFailurePresets();
     this.renderPrincipleCard();
+    this.syncBeginnerMode();
     if (this.stage === 'landscape-3d') {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
     } else if (this.stage === 'gradient-3d') {
@@ -561,6 +662,203 @@ class OptiVizApp {
     });
     document.getElementById('btn-lang')!.textContent = this.lang === 'zh' ? 'EN' : '中文';
     this.renderChartLegend();
+  }
+
+  private syncBeginnerMode(): void {
+    const app = document.getElementById('app');
+    const btn = document.getElementById('btn-beginner-mode') as HTMLButtonElement | null;
+    if (!app || !btn) return;
+    app.classList.toggle('beginner-mode', this.beginnerMode);
+    btn.classList.toggle('active-toggle', this.beginnerMode);
+    btn.textContent = this.beginnerMode ? TEXT[this.lang].exitBeginnerMode : TEXT[this.lang].beginnerMode;
+    this.renderBeginnerGuide();
+  }
+
+  private renderBeginnerGuide(): void {
+    const guide = document.getElementById('beginner-guide');
+    if (!guide) return;
+    if (!this.beginnerMode) {
+      guide.classList.add('hidden');
+      guide.innerHTML = '';
+      return;
+    }
+    const steps = this.lang === 'zh'
+      ? ['先看画面中的实体和颜色', '点击“单步 +1”，观察它们怎样移动', '调一个参数，再对比下一步的结果']
+      : ['Identify the actors and colors in the scene', 'Click “Step +1” and watch one update', 'Change one parameter and compare the next step'];
+    guide.classList.remove('hidden');
+    guide.innerHTML = `
+      <div class="beginner-guide-head"><strong>${this.lang === 'zh' ? '新手模式' : 'Beginner mode'}</strong><button id="btn-guide-close" aria-label="Close">×</button></div>
+      <p>${this.lang === 'zh' ? '把一次实验拆成三个容易观察的小动作。' : 'Turn one experiment into three easy-to-follow actions.'}</p>
+      <ol>${steps.map((step) => `<li>${step}</li>`).join('')}</ol>
+      <button class="beginner-guide-step" id="btn-guide-step">${this.lang === 'zh' ? '现在走一步' : 'Take one step now'}</button>
+    `;
+    document.getElementById('btn-guide-close')?.addEventListener('click', () => {
+      this.beginnerMode = false;
+      this.syncBeginnerMode();
+      this.syncShareUrl();
+    });
+    document.getElementById('btn-guide-step')?.addEventListener('click', () => {
+      this.playing = false;
+      this.updatePlayButton();
+      this.stepOnce(true);
+    });
+  }
+
+  private buildShareUrl(): string {
+    const url = new URL(window.location.href);
+    url.search = '';
+    const q = url.searchParams;
+    q.set('stage', this.stage);
+    q.set('algo', this.algoA);
+    q.set('algoB', this.algoB);
+    q.set('lang', this.lang);
+    q.set('seed', String(this.seed));
+    q.set('p', encodeShareState(this.paramsA));
+    if (this.arenaMode) q.set('arena', '1');
+    if (!this.playing) q.set('paused', '1');
+    if (this.beginnerMode) q.set('beginner', '1');
+    if (this.terrainClarity) q.set('clarity', '1');
+    if (this.ga4BeatEnabled) q.set('ga4beat', '1');
+
+    if (this.stage === 'landscape-3d') {
+      q.set('landscape', this.landscapeId);
+      if (this.customBumps.length) q.set('bumps', encodeShareState(this.customBumps));
+    } else if (this.stage === 'tsp-2d') {
+      q.set('tspMap', this.tspMapId);
+      if (this.tspMapId !== 'double-bridge') q.set('cities', encodeShareState(this.cities));
+      if (this.bridgeShortBlocked) q.set('bridge', '1');
+    } else if (this.stage === 'grid-2d') {
+      q.set('grid', this.gridPresetId);
+      q.set('walls', encodeShareState(Array.from(this.gridWorld.walls)));
+      q.set('gs', encodeShareState(this.gridWorld.start));
+      q.set('gg', encodeShareState(this.gridWorld.goal));
+    } else {
+      q.set('surface', this.gradSurfaceId);
+      if (this.gradCustomStart) q.set('start', encodeShareState(this.gradCustomStart));
+    }
+    return url.toString();
+  }
+
+  private syncShareUrl(): void {
+    try {
+      window.history.replaceState(null, '', this.buildShareUrl());
+    } catch {
+      // History is unavailable in some embedded previews. The copy button still works.
+    }
+  }
+
+  private async copyShareUrl(): Promise<void> {
+    const shareUrl = this.buildShareUrl();
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = shareUrl;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    const btn = document.getElementById('btn-share-experiment');
+    if (!btn) return;
+    const previous = btn.textContent;
+    btn.textContent = TEXT[this.lang].shareCopied;
+    setTimeout(() => {
+      btn.textContent = previous ?? TEXT[this.lang].shareExperiment;
+    }, 1500);
+  }
+
+  private updateDynamicFormula(): void {
+    const formulaEl = document.getElementById('card-formula');
+    const operationEl = document.getElementById('formula-operation');
+    if (!formulaEl || !operationEl) return;
+    let formula = ALGO_SPECS[this.algoA].formulaLatex;
+    let operation = '';
+    if (this.stage === 'landscape-3d' && this.snapContA) {
+      const ov = this.snapContA.overlay;
+      if (ov.gaMicroscope) {
+        const gm = ov.gaMicroscope;
+        formula = gm.alpha === null
+          ? String.raw`x_{child}=x_{p1}+\mathcal{N}(0,\sigma^2)\cdot\mathbb{I}_{p_m}`
+          : gm.mutated
+            ? String.raw`x_{blend}=\alpha x_{p1}+(1-\alpha)x_{p2},\quad x_{child}=x_{blend}+\mathcal{N}(0,\sigma^2)`
+            : String.raw`x_{child}=\alpha x_{p1}+(1-\alpha)x_{p2}`;
+        operation = this.lang === 'zh'
+          ? `本步：${gm.alpha === null ? '复制亲代 P1' : `α=${gm.alpha.toFixed(3)} 混合亲代`}${gm.mutated ? '，触发高斯变异' : '，未触发变异'}`
+          : `This step: ${gm.alpha === null ? 'copy parent P1' : `blend with α=${gm.alpha.toFixed(3)}`}${gm.mutated ? ', Gaussian mutation fired' : ', no mutation'}`;
+      } else if (ov.saState) {
+        const st = ov.saState;
+        formula = String.raw`P(accept)=\min(1,e^{-\Delta E/T})= ${(st.acceptProb).toFixed(3)}`;
+        operation = this.lang === 'zh'
+          ? `${st.wasWorse ? '候选点更差' : '候选点更优'}，${st.accepted ? '接受' : '拒绝'}这一步`
+          : `${st.wasWorse ? 'candidate is worse' : 'candidate is better'}, ${st.accepted ? 'accepted' : 'rejected'}`;
+      } else if (ov.psoVectors) {
+        operation = this.lang === 'zh' ? '本步由蓝色惯性、绿色 pBest、金色 gBest 三股力合成速度' : 'Velocity combines blue inertia, green pBest and gold gBest';
+      } else if (ov.afsaState) {
+        formula = String.raw`x_{t+1}=x_t+rand\cdot Step\cdot\frac{x_{target}-x_t}{\|x_{target}-x_t\|}`;
+        operation = this.lang === 'zh' ? `0 号鱼本步行为：${ov.afsaState.behavior}` : `Fish #0 behavior: ${ov.afsaState.behavior}`;
+      } else if (ov.deVector) {
+        formula = String.raw`v=x_{r1}+F(x_{r2}-x_{r3}),\quad u=\operatorname{cross}(x,v)`;
+        operation = this.lang === 'zh' ? '洋红差分向量生成试验个体，随后与原个体择优' : 'Difference vector creates a trial, then greedy selection keeps the fitter point';
+      } else if (ov.gwoLeaders) {
+        formula = String.raw`X_{t+1}=\frac{X_1(\alpha)+X_2(\beta)+X_3(\delta)}{3}`;
+        operation = this.lang === 'zh' ? 'α、β、δ 三头狼本步共同收缩包围' : 'The α, β and δ leaders tighten the encirclement';
+      }
+      if (!operation) {
+        operation = this.lang === 'zh'
+          ? `${ALGO_SPECS[this.algoA].shortName} 第 ${this.snapContA.iteration} 步：群体根据当前适应度更新位置`
+          : `${ALGO_SPECS[this.algoA].shortName} step ${this.snapContA.iteration}: agents update positions from current fitness`;
+      }
+    } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge' && this.snapBridge) {
+      formula = String.raw`p_i=\frac{(\tau_i+0.25)^\alpha}{\sum_j(\tau_j+0.25)^\alpha}`;
+      operation = this.lang === 'zh'
+        ? `第 ${this.snapBridge.iteration} 轮：${this.snapBridge.shortBlocked ? '短桥被堵，蚁流改走长桥' : '成功往返强化更快的桥段'}`
+        : `Round ${this.snapBridge.iteration}: ${this.snapBridge.shortBlocked ? 'short bridge blocked, traffic reroutes' : 'successful trips reinforce the faster bridge'}`;
+    } else if (this.stage === 'tsp-2d' && this.snapTspA) {
+      const s = this.snapTspA;
+      if (this.tspMapId === 'double-bridge') {
+        formula = String.raw`p_i=\frac{(\tau_i+0.25)^\alpha}{\sum_j(\tau_j+0.25)^\alpha}`;
+        operation = this.lang === 'zh' ? `第 ${s.iteration} 轮：成功往返的桥段获得更多信息素` : `Round ${s.iteration}: successful round trips reinforce their bridge`;
+      } else if (this.algoA === 'aco') {
+        formula = String.raw`p_{ij}=\frac{\tau_{ij}^{\alpha}\eta_{ij}^{\beta}}{\sum_k\tau_{ik}^{\alpha}\eta_{ik}^{\beta}}`;
+        operation = this.lang === 'zh' ? `第 ${s.iteration} 轮：蚂蚁按信息素与距离概率选下一座城市` : `Round ${s.iteration}: ants choose the next city from pheromone and distance`; 
+      } else if (this.algoA === 'ga-tsp' && s.gaTspEvent) {
+        const e = s.gaTspEvent;
+        formula = String.raw`child=OX(parent_A,parent_B),\quad mutation=2\text{-}opt`;
+        operation = this.lang === 'zh' ? `顺序交叉区间 ${e.cutStart + 1}–${e.cutEnd + 1}${e.mutated ? '，并触发 2-opt 变异' : ''}` : `OX segment ${e.cutStart + 1}–${e.cutEnd + 1}${e.mutated ? ', then 2-opt mutation' : ''}`;
+      } else if (this.algoA === 'sa-tsp') {
+        const p = s.acceptProb ?? 0;
+        formula = String.raw`P(accept)=\min(1,e^{-\Delta L/T})=${p.toFixed(3)}`;
+        operation = this.lang === 'zh' ? `T=${(s.temperature ?? 0).toFixed(2)}，${p > 0.5 ? '仍保留跳出局部路线的机会' : '更偏向保留短路线'}` : `T=${(s.temperature ?? 0).toFixed(2)}, ${p > 0.5 ? 'still allows uphill escapes' : 'mostly keeps shorter tours'}`;
+      } else {
+        formula = String.raw`L_{next}=\min(L_{candidate},L_{best\ allowed})`;
+        operation = this.lang === 'zh' ? `禁忌边数量：${s.tabuEdges?.length ?? 0}` : `Tabu edges: ${s.tabuEdges?.length ?? 0}`;
+      }
+    } else if (this.stage === 'grid-2d' && this.snapGridA) {
+      formula = this.algoA === 'astar'
+        ? String.raw`f(n)=g(n)+h(n)`
+        : this.algoA === 'dijkstra'
+          ? String.raw`g(v)=\min_{u\in N(v)}[g(u)+w(u,v)]`
+          : this.algoA === 'gbfs'
+            ? String.raw`priority(n)=h(n)`
+            : String.raw`x_{new}=x_{rand}+\lambda\frac{x_{goal}-x_{rand}}{\|x_{goal}-x_{rand}\|}`;
+      operation = this.lang === 'zh'
+        ? (this.snapGridA.found ? `本步已找到路径，长度 ${this.snapGridA.pathLength.toFixed(1)}` : `本步已展开 ${this.snapGridA.visitedCount} 个节点`)
+        : (this.snapGridA.found ? `Path found, length ${this.snapGridA.pathLength.toFixed(1)}` : `${this.snapGridA.visitedCount} nodes expanded`);
+    } else if (this.stage === 'gradient-3d' && this.snapGrad) {
+      const gradientFormula: Record<GradientAlgoId, string> = {
+        sgd: String.raw`\theta_{t+1}=\theta_t-\eta\nabla L`,
+        momentum: String.raw`v_t=\mu v_{t-1}-\eta\nabla L,\quad\theta_{t+1}=\theta_t+v_t`,
+        rmsprop: String.raw`v_t=\rho v_{t-1}+(1-\rho)g_t^2,\quad\theta_{t+1}=\theta_t-\frac{\eta g_t}{\sqrt{v_t}+\epsilon}`,
+        adam: String.raw`m_t=\beta_1m_{t-1}+(1-\beta_1)g_t,\quad\theta_{t+1}=\theta_t-\eta\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}`,
+      };
+      formula = gradientFormula[this.algoA as GradientAlgoId] ?? ALGO_SPECS[this.algoA].formulaLatex;
+      operation = this.lang === 'zh' ? `四个球已完成第 ${this.snapGrad.iteration} 次同场更新` : `All four balls completed update ${this.snapGrad.iteration}`;
+    }
+    renderLatex(formulaEl, formula);
+    operationEl.textContent = operation;
   }
 
   private renderAlgoSelectors(): void {
@@ -761,6 +1059,8 @@ class OptiVizApp {
   private renderPrincipleCard(): void {
     const spec = ALGO_SPECS[this.algoA];
     const bridge = this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge';
+    const formulaOperation = document.getElementById('formula-operation');
+    if (formulaOperation) formulaOperation.textContent = '';
     for (const id of ['btn-open-export','btn-open-export-2']) {
       document.getElementById(id)!.classList.toggle('hidden',bridge);
     }
@@ -945,6 +1245,7 @@ class OptiVizApp {
       );
     } else if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') {
       this.bridgeSim = new DoubleBridgeSimulation(this.paramsA, this.seed);
+      if (this.bridgeShortBlocked) this.bridgeSim.toggleShortBridgeBlock();
       this.snapBridge = this.bridgeSim.getSnapshot();
       this.bridgeChartTick = 0;
       this.syncBridgeStoneBtn();
@@ -992,6 +1293,7 @@ class OptiVizApp {
 
     this.renderCurrentStage();
     this.updateHUD();
+    this.syncShareUrl();
   }
 
   private stepOnce(render = true): void {
@@ -1300,6 +1602,7 @@ class OptiVizApp {
           pill(t.pathLenLabel, s.found ? s.pathLength.toFixed(2) : '--', 'gold');
       }
     }
+    this.updateDynamicFormula();
   }
 
   private updatePlayButton(): void {

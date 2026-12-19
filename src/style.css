@@ -167,6 +167,7 @@ body,
 }
 
 .btn-export-top,
+.btn-mode-utility,
 .btn-lang,
 .btn-github {
   height: 30px;
@@ -187,10 +188,31 @@ body,
 }
 
 .btn-export-top:hover,
+.btn-mode-utility:hover,
 .btn-lang:hover,
 .btn-github:hover {
   border-color: var(--border-strong);
   background: var(--bg-card-hover);
+}
+
+.btn-mode-utility {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.btn-mode-utility.active-toggle {
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.16);
+}
+
+.beginner-mode .failure-section,
+.beginner-mode #btn-open-export,
+.beginner-mode #btn-open-export-2,
+.beginner-mode #btn-export-csv,
+.beginner-mode #btn-export-png {
+  display: none !important;
 }
 
 /* ===== Main 3-Column Workbench ===== */
@@ -390,6 +412,12 @@ body,
   border-color: rgba(56, 189, 248, 0.55);
   color: var(--cyan);
   font-weight: 600;
+}
+
+.tool-btn-clarity.active-toggle {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.62);
+  color: #a7f3d0;
 }
 
 .tool-btn-muted:hover {
@@ -1000,6 +1028,14 @@ body,
   margin-bottom: 5px;
 }
 
+.formula-operation {
+  min-height: 16px;
+  margin-top: 4px;
+  color: #6ee7b7;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
 .katex-slot {
   overflow-x: auto;
   overflow-y: hidden;
@@ -1224,6 +1260,67 @@ body,
 .learning-glossary dd {
   margin: 0;
   color: #cbd5e1;
+}
+
+.beginner-guide {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: min(286px, calc(100% - 28px));
+  padding: 12px 13px;
+  border: 1px solid rgba(16, 185, 129, 0.48);
+  border-radius: 10px;
+  background: rgba(7, 11, 20, 0.92);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(10px);
+  z-index: 18;
+  color: #d1fae5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.beginner-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #6ee7b7;
+  font-size: 13px;
+}
+
+.beginner-guide-head button {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.beginner-guide p {
+  margin: 7px 0 5px;
+  color: #cbd5e1;
+}
+
+.beginner-guide ol {
+  margin: 0 0 10px 19px;
+  padding: 0;
+  color: #e2e8f0;
+}
+
+.beginner-guide-step {
+  width: 100%;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  padding: 7px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.beginner-guide-step:hover {
+  background: rgba(56, 189, 248, 0.24);
 }
 
 /* ===== Code Export Modal ===== */
