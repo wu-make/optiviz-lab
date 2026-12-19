@@ -1,13 +1,15 @@
 {
   "name": "optiviz-lab",
   "version": "1.0.0",
-  "description": "Interactive 3D & 2D visual laboratory for 13 mainstream metaheuristic, swarm intelligence, and pathfinding algorithms with head-to-head Arena PK and Python/MATLAB code export.",
+  "description": "Browser simulations of foraging, inheritance, schooling and annealing with a companion workbench for 20 optimization and search modes.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/verify.mjs",
+    "offline": "node scripts/offline.mjs"
   },
   "keywords": [
     "optimization",

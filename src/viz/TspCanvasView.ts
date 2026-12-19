@@ -7,7 +7,7 @@ interface CrawlingAnt {
   segT: number;
   speed: number;
   legPhase: number;
-  carryingFood: boolean;
+  pending?: number[];
 }
 
 interface ForgeSpark {
@@ -89,8 +89,8 @@ export class TspCanvasView {
     this.lastSnapB = snapB ?? null;
 
     if (algoId === 'aco' && snapA) {
-      const tours = snapA.antTours && snapA.antTours.length > 0 ? snapA.antTours : [snapA.bestTour];
-      const count = Math.min(28, Math.max(14, tours.length));
+      const tours = snapA.antTours ?? [];
+      const count = Math.min(28, tours.length);
       if (resetColony || this.ants.length !== count) {
         this.ants = Array.from({ length: count }, (_, i) => {
           const tour = tours[i % tours.length] ?? snapA.bestTour;
@@ -103,7 +103,7 @@ export class TspCanvasView {
             segT: totalPos - Math.floor(totalPos),
             speed: 1.55 + (i % 5) * 0.22,
             legPhase: i * 1.3,
-            carryingFood: i % 2 === 0,
+
           };
         });
       } else {
@@ -111,7 +111,7 @@ export class TspCanvasView {
         for (let i = 0; i < this.ants.length; i++) {
           const nextTour = tours[i % tours.length];
           if (nextTour && nextTour.length === cities.length) {
-            this.ants[i].tour = [...nextTour];
+            this.ants[i].pending = [...nextTour];
           }
         }
       }
@@ -419,7 +419,12 @@ export class TspCanvasView {
             if (ant.segT >= 1) {
               ant.segT -= 1;
               ant.segIndex = (ant.segIndex + 1) % n;
-              if (ant.tour[ant.segIndex] === 0) ant.carryingFood = !ant.carryingFood;
+              // Change tours only at the shared city. Never teleport between edges.
+              if (ant.pending) {
+                const index = ant.pending.indexOf(v);
+                if (index >= 0) { ant.tour = ant.pending; ant.segIndex = index; }
+                ant.pending = undefined;
+              }
             }
           }
         }
@@ -443,7 +448,7 @@ export class TspCanvasView {
           ctx.fill();
         }
 
-        this.drawArticulatedAnt(ctx, ax, ay, ang, ant.legPhase, ant.carryingFood);
+        this.drawArticulatedAnt(ctx, ax, ay, ang, ant.legPhase, false);
       }
     }
 
@@ -623,9 +628,9 @@ export class TspCanvasView {
   private handleClick = (e: MouseEvent): void => {
     const rect = this.canvas.getBoundingClientRect();
     if (this.bridgeSnap) {
-      // Clicking upper half toggles the obstacle boulder on the Short Bridge!
+      const t = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.16) / 0.68;
       const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
-      if (relY > 0.16 && relY < 0.56) {
+      if (t > 0 && t < 1 && Math.abs(relY - (0.48 - 0.34 * t * (1 - t))) * rect.height < 32) {
         this.onToggleBridgeStone?.();
       }
       return;
@@ -837,10 +842,10 @@ export class TspCanvasView {
       const [ax, ay, baseAng] = evalQuad(ant.progress, cx, cy);
       const ang = ant.returning ? baseAng + Math.PI : baseAng;
       // Subtle lane offset so outgoing & returning ants don't overlap
-      const laneOff = ant.returning ? 6 : -6;
+      const laneOff = 6;
       const lx = ax + Math.cos(ang + Math.PI / 2) * laneOff;
       const ly = ay + Math.sin(ang + Math.PI / 2) * laneOff;
-      this.drawArticulatedAnt(ctx, lx, ly, ang, ant.legPhase, ant.returning);
+      this.drawArticulatedAnt(ctx, lx, ly, ang, ant.legPhase, ant.carrying);
     }
   }
 }

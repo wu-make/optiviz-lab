@@ -33,6 +33,7 @@ import { TspCanvasView } from './viz/TspCanvasView';
 import { GridCanvasView } from './viz/GridCanvasView';
 import { MetricsChart } from './viz/MetricsChart';
 import { ALGO_SPECS, FAILURE_PRESETS, STAGE_ALGOS, TEXT } from './i18n';
+import { BEGINNER_NOTES } from './notes';
 
 function defaultParamsFor(algoId: AnyAlgoId): Record<string, number> {
   const out: Record<string, number> = {};
@@ -103,6 +104,7 @@ class OptiVizApp {
   private lastFrameTime = performance.now();
   private codeLang: CodeTargetLang = 'python';
   private recorder = new CanvasVideoRecorder();
+  private noteFontScale = 1;
 
   // Views
   private view3d: Landscape3DView;
@@ -111,6 +113,7 @@ class OptiVizApp {
   private chart: MetricsChart;
 
   constructor() {
+    document.getElementById('app')!.classList.add('ready');
     const stageContainer = document.getElementById('stage-container')!;
     this.view3d = new Landscape3DView(stageContainer);
     this.viewTsp = new TspCanvasView(stageContainer);
@@ -256,11 +259,9 @@ class OptiVizApp {
     document.getElementById('btn-lang')!.addEventListener('click', () => {
       this.lang = this.lang === 'zh' ? 'en' : 'zh';
       this.applyLanguage();
-      this.renderAlgoSelectors();
-      this.renderProblemOptions();
-      this.renderParamsUI();
-      this.renderFailurePresets();
-      this.renderPrincipleCard();
+      this.syncStageUI();
+      this.syncBridgeStoneBtn();
+      this.renderCurrentStage();
       this.updateHUD();
       this.updatePlayButton();
     });
@@ -277,6 +278,7 @@ class OptiVizApp {
         this.tspMapId = val as TspMapId;
         if (this.tspMapId === 'double-bridge') {
           this.algoA = 'aco';
+          this.paramsA = defaultParamsFor('aco');
           this.arenaMode = false;
         } else {
           this.cities = generateTspMap(this.tspMapId, this.seed);
@@ -317,6 +319,13 @@ class OptiVizApp {
     document.getElementById('btn-export-png')!.addEventListener('click', () => {
       const title = `OptiViz-Lab | ${ALGO_SPECS[this.algoA].shortName} (${this.stage})`;
       this.chart.exportPNG(`optiviz_${this.stage}_${this.algoA}_chart.png`, this.arenaMode, title);
+    });
+
+    document.getElementById('note-font-dec')!.addEventListener('click', () => this.changeNoteFont(-0.1));
+    document.getElementById('note-font-inc')!.addEventListener('click', () => this.changeNoteFont(0.1));
+    document.getElementById('note-font-reset')!.addEventListener('click', () => {
+      this.noteFontScale = 1;
+      this.renderLearningNotes();
     });
 
     document.getElementById('btn-record-video')!.addEventListener('click', () => {
@@ -378,6 +387,10 @@ class OptiVizApp {
     seedInput.addEventListener('change', () => {
       const parsed = Math.max(1, Math.round(Number(seedInput.value) || 42));
       this.seed = parsed;
+      const back = document.getElementById('field-link') as HTMLAnchorElement;
+      const url = new URL(back.href);
+      url.searchParams.set('seed', String(this.seed));
+      back.href = url.href;
       seedInput.value = String(parsed);
       if (this.stage === 'tsp-2d' && (this.tspMapId === 'clusters' || this.tspMapId === 'random30')) {
         this.cities = generateTspMap(this.tspMapId, this.seed);
@@ -484,8 +497,17 @@ class OptiVizApp {
     });
 
     const is3d = this.stage === 'landscape-3d' || this.stage === 'gradient-3d';
+    const natural = ({ aco:'ants', ga:'moths', 'ga-tsp':'moths', afsa:'fish', sa:'heat', 'sa-tsp':'heat' } as Record<string,string>)[this.algoA] ?? 'ants';
+    const fieldLink = document.getElementById('field-link') as HTMLAnchorElement;
+    fieldLink.href = `?lab=${natural}&lang=${this.lang}&seed=${this.seed}`;
+    fieldLink.textContent = this.lang === 'zh' ? '← 自然实验' : '← Nature lab';
     const isBridge = this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge';
 
+    if (isBridge) {
+      this.arenaMode = false;
+      if (this.algoA !== 'aco') { this.algoA = 'aco'; this.paramsA = defaultParamsFor('aco'); }
+    }
+    (document.getElementById('btn-mode-arena') as HTMLButtonElement).disabled = isBridge;
     this.view3d.setVisible(is3d);
     this.viewTsp.setVisible(this.stage === 'tsp-2d');
     this.viewGrid.setVisible(this.stage === 'grid-2d');
@@ -639,7 +661,7 @@ class OptiVizApp {
   private renderParamsUI(): void {
     const container = document.getElementById('params-container')!;
     container.innerHTML = '';
-    const specs = ALGO_SPECS[this.algoA].params;
+    const specs = ALGO_SPECS[this.algoA].params.filter(p => this.stage !== 'tsp-2d' || this.tspMapId !== 'double-bridge' || p.key !== 'beta');
 
     if (specs.length === 0) {
       const empty = document.createElement('div');
@@ -738,6 +760,25 @@ class OptiVizApp {
 
   private renderPrincipleCard(): void {
     const spec = ALGO_SPECS[this.algoA];
+    const bridge = this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge';
+    for (const id of ['btn-open-export','btn-open-export-2']) {
+      document.getElementById(id)!.classList.toggle('hidden',bridge);
+    }
+    if (bridge) {
+      const text = (id: string, zh: string, en: string) => {
+        document.getElementById(id)!.textContent = this.lang === 'zh' ? zh : en;
+      };
+      text('card-name','双桥觅食实验','Two-bridge foraging');
+      text('card-tagline','每次带糖抵巢才强化返程路线','Deliveries reinforce the return route');
+      text('card-family','群体行为','Colony');
+      renderLatex(document.getElementById('card-formula')!, String.raw`p_i=\frac{(\tau_i+0.25)^\alpha}{\sum_j(\tau_j+0.25)^\alpha}`);
+      text('card-inspiration','蚂蚁从巢口分流。在两端按信息素抽签选桥。短桥通行用时较少，带糖回巢会强化该路线。','Ants choose at both ends. The faster path can accumulate scent sooner through successful deliveries.');
+      text('card-tuning','点击短桥放石，观察空载、负重两种折返。失败的蚂蚁回到出发端才削弱这条路的信号。','Block the upper bridge. An interrupted trip weakens the trail only after the ant returns to its departure point.');
+      text('card-pros','可观察正反馈与改道','Feedback and rerouting');
+      text('card-cons','两条固定路线，长度按示意图折算','Two fixed routes drawn schematically');
+      this.renderLearningNotes();
+      return;
+    }
     document.getElementById('card-name')!.textContent = spec.name[this.lang];
     document.getElementById('card-tagline')!.textContent = spec.tagline[this.lang];
     document.getElementById('card-family')!.textContent = spec.family[this.lang];
@@ -746,6 +787,95 @@ class OptiVizApp {
     document.getElementById('card-tuning')!.textContent = spec.tuningTip[this.lang];
     document.getElementById('card-pros')!.textContent = spec.pros[this.lang];
     document.getElementById('card-cons')!.textContent = spec.cons[this.lang];
+    this.renderLearningNotes();
+  }
+
+  private changeNoteFont(delta: number): void {
+    this.noteFontScale = Math.max(0.85, Math.min(1.45, this.noteFontScale + delta));
+    this.renderLearningNotes();
+  }
+
+  private renderLearningNotes(): void {
+    const root = document.getElementById('learning-notes')!;
+    const content = document.getElementById('learning-notes-content')!;
+    const bridgeNotes = this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge';
+    const baseNote = BEGINNER_NOTES[this.algoA];
+    const note = bridgeNotes
+      ? {
+          ...baseNote,
+          question: {
+            zh: '两条桥都能走，蚂蚁为什么会偏向短桥？',
+            en: 'If both bridges work, why do ants prefer the short bridge?',
+          },
+          plain: {
+            zh: '蚂蚁从巢口分流，走到方糖再返回。成功带糖回巢的路线会得到更多信息素。短桥往返更快，所以在同样时间里更容易积累优势。',
+            en: 'Ants split from the nest, reach sugar and return. A successful delivery reinforces its route. The short bridge completes round trips sooner, so it gains an advantage.',
+          },
+          mechanism: {
+            zh: '两座桥在路口按信息素概率选择。蚂蚁抵达方糖后才算拿到货，回到巢里才强化路线。放置巨石后，正在接近障碍的蚂蚁会折返，无法把这段路当作成功路线。',
+            en: 'At each junction, bridge choice is weighted by pheromone. An ant must reach sugar and return to the nest before reinforcing a route. A boulder makes approaching ants turn back, so the blocked crossing is not reinforced.',
+          },
+          watch: {
+            zh: '先看短桥信息素和蚂蚁占比逐渐上升，再点击短桥或按钮放巨石，观察长桥重新接管蚁流。',
+            en: 'Watch short-bridge pheromone and traffic rise, then block it with the bridge or button and watch the long bridge take over.',
+          },
+          caveat: {
+            zh: '双桥画面是 Deneubourg 经典实验的教学化固定路线模型。它展示正反馈和改道，不等同于真实蚁巢的完整三维生态。',
+            en: 'The double-bridge scene is a teaching model of the classic Deneubourg experiment. It shows feedback and rerouting, not a full 3D ant-colony ecology.',
+          },
+        }
+      : baseNote;
+    if (!note) return;
+
+    const escapeHtml = (text: string): string =>
+      text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch);
+    const text = (value: Record<Language, string>): string => escapeHtml(value[this.lang]);
+    const stageIntro: Record<StageId, Record<Language, string>> = {
+      'landscape-3d': {
+        zh: '舞台把一个二维答案空间抬高成 3D 地形。越低的地方代表目标函数值越小，算法要让个体走向低谷。',
+        en: 'The stage lifts a 2D answer space into a 3D landscape. Lower terrain means a smaller objective value, so the search moves toward valleys.',
+      },
+      'tsp-2d': {
+        zh: '舞台里的城市是节点，连线是候选路线。这里的“好”通常表示总路程更短。',
+        en: 'Cities are nodes and lines are candidate tours. Here, “better” usually means a shorter total route.',
+      },
+      'grid-2d': {
+        zh: '舞台里的每个小格是一个状态。机器人要在不穿过墙的前提下从 S 到 G。',
+        en: 'Each cell is a state. The robot must reach G from S without crossing walls.',
+      },
+      'gradient-3d': {
+        zh: '四个小球从同一类损失曲面出发。球的位置代表参数，球的高度代表损失，目标是滚到低处。',
+        en: 'Four balls start on the same loss surface. Position represents parameters, height represents loss, and the goal is to roll downhill.',
+      },
+    };
+    const glossary = note.glossary
+      .map(([term, zhMeaning, enMeaning]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(this.lang === 'zh' ? zhMeaning : enMeaning)}</dd>`)
+      .join('');
+
+    root.style.setProperty('--note-size', `${(12 * this.noteFontScale).toFixed(1)}px`);
+    document.getElementById('note-font-reset')!.textContent = `${Math.round(this.noteFontScale * 100)}%`;
+    content.innerHTML = `
+      <div class="learning-note-lead">
+        <strong>${text(note.question)}</strong>
+        <span>${escapeHtml(stageIntro[this.stage][this.lang])}</span>
+      </div>
+      <details open>
+        <summary>${this.lang === 'zh' ? '先用一句话理解' : 'First, in one sentence'}</summary>
+        <div class="learning-note-body"><p>${text(note.plain)}</p></div>
+      </details>
+      <details open>
+        <summary>${this.lang === 'zh' ? '画面怎样对应算法' : 'How the scene maps to the algorithm'}</summary>
+        <div class="learning-note-body"><p>${text(note.mechanism)}</p><p><b>${this.lang === 'zh' ? '观察重点' : 'Watch for'}</b> · ${text(note.watch)}</p></div>
+      </details>
+      <details>
+        <summary>${this.lang === 'zh' ? '术语小词典' : 'Mini glossary'}</summary>
+        <div class="learning-note-body"><dl class="learning-glossary">${glossary}</dl></div>
+      </details>
+      <details>
+        <summary>${this.lang === 'zh' ? '模型边界与容易误解的地方' : 'Model boundary and common misconception'}</summary>
+        <div class="learning-note-body"><p class="learning-note-caveat">${text(note.caveat)}</p></div>
+      </details>
+    `;
   }
 
   private renderChartLegend(): void {
@@ -778,6 +908,8 @@ class OptiVizApp {
 
   private resetSolvers(): void {
     this.chart.clear();
+    this.gaBeatIndex = 0;
+
 
     if (this.stage === 'landscape-3d') {
       this.contA = new ContinuousOptimizer(
@@ -866,7 +998,7 @@ class OptiVizApp {
     if (this.stage === 'landscape-3d' && this.contA) {
       // GA 4-Beat Story Mode: step through Evaluate -> Selection -> Crossover -> Mutation before advancing generation!
       if (this.algoA === 'ga' && this.ga4BeatEnabled && render) {
-        this.gaBeatIndex = (this.gaBeatIndex + 1) % 4;
+        this.gaBeatIndex = this.snapContA?.iteration ? (this.gaBeatIndex + 1) % 4 : 0;
         if (this.gaBeatIndex !== 0 && this.snapContA && this.snapContA.iteration > 0) {
           this.renderCurrentStage();
           this.updateHUD();
@@ -1056,54 +1188,31 @@ class OptiVizApp {
         mech.innerHTML =
           `<span class="mech-tag"><span class="mech-dot" style="background:#facc15"></span>${this.lang === 'zh' ? '👑 精英存活' : '👑 Elite'}</span>` +
           `<span class="mech-tag"><span class="mech-dot" style="background:#64748b"></span>${this.lang === 'zh' ? '💀 自然淘汰' : '💀 Eliminated'}</span>` +
-          `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>${gm.mutated ? (this.lang === 'zh' ? '⚡ 基因突变' : '⚡ Mutated') : (this.lang === 'zh' ? '🧬 染色体交叉' : '🧬 Crossover')}</span>`;
+          `<span class="mech-tag"><span class="mech-dot" style="background:#f472b6"></span>${gm.mutated ? (this.lang === 'zh' ? '⚡ 基因突变' : '⚡ Mutated') : gm.alpha === null ? (this.lang === 'zh' ? '复制 P1' : 'Copy P1') : (this.lang === 'zh' ? '亲代混合' : 'Blend')}</span>`;
 
-        // Live Biological Genetics DNA Double-Chromosome Lab Panel!
-        const renderStrand = (bits: string, mode: 'pA' | 'pB' | 'child') => {
-          let html = '';
-          for (let i = 0; i < bits.length; i++) {
-            if (i === gm.cutIndex) html += `<span class="dna-cut">✂</span>`;
-            let cls = 'dna-bit-dim';
-            if (mode === 'pA') cls = i < gm.cutIndex ? 'dna-bit-a' : 'dna-bit-dim';
-            else if (mode === 'pB') cls = i >= gm.cutIndex ? 'dna-bit-b' : 'dna-bit-dim';
-            else {
-              cls = i === gm.mutatedBitIndex ? 'dna-bit-mut' : i < gm.cutIndex ? 'dna-bit-a' : 'dna-bit-b';
-            }
-            html += `<span class="dna-bit ${cls}">${bits[i]}</span>`;
-          }
-          return html;
-        };
-
+        const coords = (v: [number, number]) => `(${v[0].toFixed(3)}, ${v[1].toFixed(3)})`;
+        const row = (label: string, point: [number, number], extra: string) =>
+          `<div class="dna-row"><span class="dna-label">${label}</span><code>${coords(point)}</code><span class="dna-fit-tag">${extra}</span></div>`;
+        const mixing = gm.alpha === null ? (this.lang === 'zh' ? '复制 P1' : 'Copy P1') : `α = ${gm.alpha.toFixed(3)}`;
         bioWidget.classList.remove('hidden');
         bioWidget.innerHTML = `
           <div class="bio-widget-head">
-            <span>🧬 ${this.lang === 'zh' ? '生物遗传演进显微镜 · 适者生存 → 染色体交叉 → 基因突变' : 'Biological Genetics Microscope · Selection → DNA Crossover → Mutation'}</span>
-            <span class="bio-widget-sub">${gm.mutated ? (this.lang === 'zh' ? '⚡ 本代触发基因突变!' : '⚡ Gene Mutation Fired!') : (this.lang === 'zh' ? '双亲基因拼接繁衍' : 'Parental DNA Splicing')}</span>
+            <span>${this.lang === 'zh' ? '实数编码 · 亲代混合与高斯变异' : 'Real-valued crossover and Gaussian mutation'}</span>
+            <span class="bio-widget-sub">${mixing}</span>
           </div>
           <div class="dna-rows">
-            <div class="dna-row">
-              <span class="dna-label">${this.lang === 'zh' ? '父代染色体 P1' : 'Parent 1 DNA'}</span>
-              <div class="dna-strand">${renderStrand(gm.parentABits, 'pA')}</div>
-              <span class="dna-fit-tag">f=${gm.parentAFit.toFixed(2)}</span>
-            </div>
-            <div class="dna-row">
-              <span class="dna-label">${this.lang === 'zh' ? '母代染色体 P2' : 'Parent 2 DNA'}</span>
-              <div class="dna-strand">${renderStrand(gm.parentBBits, 'pB')}</div>
-              <span class="dna-fit-tag">f=${gm.parentBFit.toFixed(2)}</span>
-            </div>
-            <div class="dna-row">
-              <span class="dna-label" style="color:#38bdf8;font-weight:700">${this.lang === 'zh' ? '新生子代 DNA' : 'Offspring DNA'}</span>
-              <div class="dna-strand">${renderStrand(gm.childBits, 'child')}</div>
-              <span class="dna-fit-tag" style="color:#10b981;font-weight:700">f=${gm.childFit.toFixed(2)}</span>
-            </div>
+            ${row('P1', gm.parentA, 'f = ' + gm.parentAFit.toFixed(3))}
+            ${row('P2', gm.parentB, 'f = ' + gm.parentBFit.toFixed(3))}
+            ${row(this.lang === 'zh' ? '混合后' : 'Blend', gm.blended, gm.mutated ? (this.lang === 'zh' ? '触发变异' : 'Mutated') : (this.lang === 'zh' ? '无变异' : 'Unchanged'))}
+            ${row(this.lang === 'zh' ? '子代' : 'Child', gm.child, 'f = ' + gm.childFit.toFixed(3))}
           </div>
           ${
             this.ga4BeatEnabled
               ? `<div class="ga-beat-strip">
                   <span class="ga-beat-pill ${this.gaBeatIndex === 0 ? 'active' : ''}">${this.lang === 'zh' ? '① 评估适应度' : '1. Evaluate'}</span>
                   <span class="ga-beat-pill ${this.gaBeatIndex === 1 ? 'active' : ''}">${this.lang === 'zh' ? '② 适者生存淘汰' : '2. Selection'}</span>
-                  <span class="ga-beat-pill ${this.gaBeatIndex === 2 ? 'active' : ''}">${this.lang === 'zh' ? '③ 剪刀基因交叉' : '3. Crossover'}</span>
-                  <span class="ga-beat-pill ${this.gaBeatIndex === 3 ? 'active' : ''}">${this.lang === 'zh' ? '④ 闪电基因突变' : '4. Mutation'}</span>
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 2 ? 'active' : ''}">${this.lang === 'zh' ? '③ 混合或复制' : '3. Blend or copy'}</span>
+                  <span class="ga-beat-pill ${this.gaBeatIndex === 3 ? 'active' : ''}">${this.lang === 'zh' ? '④ 变异判定' : '4. Mutation check'}</span>
                 </div>`
               : ''
           }

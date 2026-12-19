@@ -3,11 +3,12 @@
  */
 export class CanvasVideoRecorder {
   private recorder: MediaRecorder | null = null;
+  private stream: MediaStream | null = null;
   private chunks: BlobPart[] = [];
   private timerId: number | null = null;
 
   public isRecording(): boolean {
-    return this.recorder !== null && this.recorder.state === 'recording';
+    return this.recorder !== null;
   }
 
   public start(
@@ -17,12 +18,12 @@ export class CanvasVideoRecorder {
     onTick: (remainSec: number) => void,
     onDone: () => void
   ): boolean {
-    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+    if (this.recorder || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
       return false;
     }
 
     try {
-      const stream = canvas.captureStream(30);
+      const stream = this.stream = canvas.captureStream(30);
       const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
@@ -74,6 +75,8 @@ export class CanvasVideoRecorder {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    this.stream?.getTracks().forEach(track => track.stop());
+    this.stream = null;
     this.recorder = null;
     this.chunks = [];
   }

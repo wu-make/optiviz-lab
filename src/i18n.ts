@@ -720,6 +720,8 @@ export const TEXT: Record<Language, Record<string, string>> = {
     recordBtn: '🎥 录屏 5s',
     exportCsvBtn: 'CSV',
     exportPngBtn: 'PNG',
+    learningNotesTitle: '零基础学习笔记',
+    learningNotesSub: '把画面、公式和算法步骤对照起来',
   },
   en: {
     subtitle: 'Interactive Visual Algorithm Principle Lab',
@@ -784,5 +786,7 @@ export const TEXT: Record<Language, Record<string, string>> = {
     recordBtn: '🎥 Rec 5s',
     exportCsvBtn: 'CSV',
     exportPngBtn: 'PNG',
+    learningNotesTitle: 'Beginner Learning Notes',
+    learningNotesSub: 'Match the animation, formula and algorithm steps',
   },
 };

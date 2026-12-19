@@ -275,6 +275,11 @@ body,
   box-shadow: 0 0 8px var(--rose);
 }
 
+.dot-emerald {
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald);
+}
+
 /* Algorithm Chip Grid */
 .algo-grid {
   display: grid;
@@ -739,52 +744,6 @@ body,
   flex-shrink: 0;
 }
 
-.dna-strand {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.dna-bit {
-  width: 21px;
-  height: 18px;
-  border-radius: 4px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 10.5px;
-  color: #fff;
-}
-
-.dna-bit-a {
-  background: rgba(14, 165, 233, 0.72);
-  border: 1px solid rgba(56, 189, 248, 0.75);
-}
-
-.dna-bit-b {
-  background: rgba(16, 185, 129, 0.72);
-  border: 1px solid rgba(52, 211, 153, 0.75);
-}
-
-.dna-bit-dim {
-  background: rgba(51, 65, 85, 0.45);
-  border: 1px solid rgba(100, 116, 139, 0.35);
-  color: #94a3b8;
-}
-
-.dna-bit-mut {
-  background: rgba(236, 72, 153, 0.92);
-  border: 1px solid #fef08a;
-  box-shadow: 0 0 10px rgba(244, 114, 182, 0.85);
-}
-
-.dna-cut {
-  color: #facc15;
-  font-weight: 700;
-  padding: 0 3px;
-  font-size: 11px;
-}
-
 .dna-fit-tag {
   margin-left: auto;
   color: var(--text-muted);
@@ -1141,6 +1100,132 @@ body,
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(16, 185, 129, 0.26));
 }
 
+/* ===== Beginner learning notes ===== */
+.learning-notes {
+  --note-size: 12px;
+  gap: 9px;
+}
+
+.learning-notes-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.learning-notes-sub {
+  color: var(--text-muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+.learning-notes-tools {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.note-size-btn {
+  min-width: 26px;
+  padding: 3px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: #070b14;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.note-size-btn:hover {
+  border-color: var(--emerald);
+  color: #a7f3d0;
+}
+
+.note-size-value {
+  min-width: 42px;
+  color: var(--emerald);
+}
+
+.learning-notes-content {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: var(--note-size);
+  line-height: 1.58;
+}
+
+.learning-note-lead {
+  padding: 8px 9px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #d1fae5;
+}
+
+.learning-note-lead strong {
+  display: block;
+  color: #6ee7b7;
+  font-size: 1.04em;
+  margin-bottom: 3px;
+}
+
+.learning-notes-content details {
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 7px;
+  background: rgba(7, 11, 20, 0.45);
+  overflow: hidden;
+}
+
+.learning-notes-content summary {
+  padding: 7px 9px;
+  cursor: pointer;
+  color: #dbeafe;
+  font-weight: 600;
+  list-style-position: inside;
+}
+
+.learning-notes-content summary:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.learning-note-body {
+  padding: 0 9px 8px;
+  color: #cbd5e1;
+}
+
+.learning-note-body p {
+  margin: 0 0 6px;
+}
+
+.learning-note-body p:last-child {
+  margin-bottom: 0;
+}
+
+.learning-note-caveat {
+  color: #fde68a;
+  border-left: 2px solid #f59e0b;
+  padding-left: 7px;
+}
+
+.learning-glossary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 7px;
+  margin: 0;
+}
+
+.learning-glossary dt {
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.learning-glossary dd {
+  margin: 0;
+  color: #cbd5e1;
+}
+
 /* ===== Code Export Modal ===== */
 .modal-backdrop {
   position: fixed;
@@ -1265,3 +1350,7 @@ body,
     min-height: 360px;
   }
 }
+
+#field-link { color: #c8ef91; font-weight: 600; text-decoration: none; white-space: nowrap; }
+#field-link:hover { text-decoration: underline; }
+@media(max-width: 1420px) { .brand-sub {display:none} .brand{min-width:0} .stage-tab{padding-inline:6px} }

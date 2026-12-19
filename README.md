@@ -9,9 +9,20 @@
 
 **OptiViz-Lab** is an interactive, zero-install browser workbench for understanding how metaheuristic optimization, swarm intelligence, and pathfinding algorithms actually move, converge, and fail.
 
-Instead of staring at abstract dots or dry code logs, **every algorithm comes alive as its true biological or physical counterpart** at 60 FPS — **real 6-legged ants** crawling out of an ant nest while secreting glowing golden pheromones, **biological organisms undergoing Darwinian selection with a live DNA chromosome crossover & mutation microscope**, **flapping 3D bird flocks (PSO)**, **swimming koi fish (AFSA)**, **striped buzzing honeybees (ABC)**, **bubble-net humpback whales (WOA)**, **hunting wolf packs (GWO)**, a **molten sparking annealing furnace (SA)**, and **autonomous LiDAR rovers** navigating obstacles — all backed by deterministic math kernels and 1-click runnable **Python (NumPy)** / **MATLAB (`.m`)** code export.
+The home page offers four interactive models. Each simulation drives its own animation, event inspector and counters. Open the comparison link to explore the corresponding optimizer in the workbench.
 
-![OptiViz-Lab 3D PSO Landscape Preview](docs/preview.png)
+| Experiment | Try this | What drives the result |
+| --- | --- | --- |
+| Ant trails `?lab=ants` | Add sugar, block a trail or erase the scent. Track a scout to see its last choice probabilities. | 84 workers search locally on a mesh. Loaded ants retrace remembered routes, repair blocked segments and reinforce successful paths. |
+| Moth camouflage `?lab=moths` | Change the bark and compare generations. Inspect a family to trace the inherited bits. | Contrast affects predation. Fifteen survivors produce 24 offspring by single-point crossover and independent mutation. The close-up preferentially shows an actual mutation when one occurs. |
+| Schooling `?lab=fish` | Feed the koi and change their visual range or crowding threshold. | Nearby food, neighbours and separation drive each fish. Food disappears on contact with a mouth. |
+| Annealing `?lab=heat` | Compare gradual cooling, quenching and reheating. | 119 particles move under a 2D Lennard-Jones potential with Metropolis acceptance. Links show near-equilibrium distances. |
+
+These are simplified teaching models. The 12-bit moth genome and predation rates are experimental assumptions. The lab uses a fixed simulation step. Append `&seed=42&paused=1` to start from a reproducible state. Reset preserves experimental parameters.
+
+![Ant foraging](docs/field-ants.png)
+
+![Inheritance and mutation](docs/field-moths.png)
 
 ---
 
@@ -21,7 +32,7 @@ No installation, backend, or API keys required — everything runs locally in yo
 
 - **🐜 Classic Ant Double-Bridge Experiment (Click Short Bridge to Drop Boulder!)**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=double-bridge)
 - **⚡ Deep Learning 4-Ball 3D Race (SGD vs Momentum vs RMSProp vs Adam)**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=gradient-3d&algo=adam&surface=ravine)
-- **🧬 3D Biology Lab · Genetic Algorithm (GA) 4-Beat Story Mode & DNA Crossover**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
+- **🧬 Real-coded GA · Blending and mutation**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
 - **🐝 3D Ecological Stage · Striped Bees (ABC) & Blooming/Wilting 3D Flowers**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=abc&landscape=rastrigin)
 - **2D Grid Arena · Autonomous Rovers A\* vs Dijkstra on Concave U-Trap**: [Open Live](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
@@ -33,9 +44,9 @@ No installation, backend, or API keys required — everything runs locally in yo
 | :---: | :---: |
 | ![Ant Double-Bridge Experiment](docs/double_bridge.png) | ![Deep Learning 4-Ball Race](docs/dl_gradient.png) |
 
-| Biological GA: 4-Beat Story Mode + Live DNA Crossover Lab | 3D Ecological Stage: Striped Bees & Blooming Nectar Flowers |
+| Real-coded GA · Parent coordinates and mutation | 3D Ecological Stage: Striped Bees & Blooming Nectar Flowers |
 | :---: | :---: |
-| ![Biological GA DNA Lab](docs/ga_bio.png) | ![3D Bees & Blooming Flowers](docs/eco_bees.png) |
+| ![Real-coded GA](docs/ga-real.png) | ![3D Bees & Blooming Flowers](docs/eco_bees.png) |
 
 | 2D TSP: 28 Real Crawling Ants on China 22 Cities | 2D Grid Split Arena: Autonomous Rovers A* (335) vs Dijkstra (794) |
 | :---: | :---: |
@@ -45,7 +56,7 @@ No installation, backend, or API keys required — everything runs locally in yo
 
 ## Algorithm Coverage
 
-OptiViz-Lab implements **13 distinct algorithmic families (16 interactive modes)** across three physical problem stages, each backed by deterministic `SeededRNG` kernels (not faked animations):
+The workbench covers **17 algorithm families in 20 interactive modes** across four stages.
 
 ### Stage 1 — 3D Continuous Landscape Optimization
 Benchmarks: `Rastrigin`, `Ackley`, `Rosenbrock`, `Sphere`, `Schwefel` — plus interactive **click-to-sculpt** tools to drop custom pits or raise peaks directly on the 3D mesh.
@@ -81,6 +92,10 @@ Presets: `Concave U-Trap`, `Multi-Corridor Maze`, `S-Curve Slalom`, `Random Obst
 | **GBFS** (Greedy Best-First) | $f(n) = h(n)$ | Suboptimal length `39.73` — dives into concave pocket before detouring |
 | **RRT\*** | Continuous tree + neighborhood Rewire | Grid-free asymptotically optimal tree straightening (robotics standard) |
 
+### Stage 4 — Gradient optimization
+
+Compare SGD, Momentum, RMSProp and Adam from a shared starting point on a ravine, saddle, Rosenbrock or Beale surface.
+
 ---
 
 ## Key Features
@@ -90,6 +105,12 @@ Presets: `Concave U-Trap`, `Multi-Corridor Maze`, `S-Curve Slalom`, `Random Obst
 - **KaTeX Principle Cards & Live Step Narration**: Every step narrates *why* agents moved, paired with rendered LaTeX update equations, parameter tuning guides, and pros/trade-offs (Chinese & English toggle).
 - **1-Click WebM Video Recorder + Paper-Ready CSV & PNG Export**: Click `🎥 Rec 5s` to capture a 5-second `.webm` demo directly from any 3D/2D stage for PPT slides or social videos, or export `.csv` telemetry & 2x High-DPI `.png` convergence charts.
 - **Runnable Python & MATLAB Exporter**: Click `</> Code` to copy or download a standalone `.py` (NumPy) or `.m` (MATLAB) script pre-filled with your active hyperparameters, benchmark function / city coordinates, and seed.
+
+### Beginner Learning Notes
+
+The right panel now follows the selected algorithm with four expandable sections: a one-sentence explanation, how the scene maps to the update rule, a mini glossary, and the model boundary. `A− / 100% / A+` controls the note size for classroom projection, mobile reading and step-by-step teaching.
+
+The notes distinguish natural inspiration, physical analogy and engineering search. Ants, wolves, whales and bees use corresponding swarm rules. DE, A*, Dijkstra, RRT* and gradient optimizers explicitly state that the animal, tree and rolling-ball scenes are visual explanations of numerical updates.
 
 ---
 
@@ -108,10 +129,11 @@ Build for production:
 npm run build
 ```
 
-Run the automated verification suite (checks convergence & seed determinism across all 8 continuous algorithms, 4 TSP solvers, 4 pathfinding algorithms including A\* vs Dijkstra optimality invariants, and compiles/executes exported Python scripts):
+`npm test` also checks that all 20 algorithms have complete beginner notes, then checks resource accounting, continuity, inheritance, environmental selection and particle energy before running the workbench regression suite. Python and NumPy are needed to compile-check all 20 Python exports and execute five of them. `npm run offline` builds a self-contained `dist/OptiViz-Lab.html`.
 
 ```bash
-node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ server: { middlewareMode: true }, appType: 'custom' }); try { await s.ssrLoadModule('/scripts/verify-all.ts'); } finally { await s.close(); }"
+npm test
+npm run offline
 ```
 
 ---

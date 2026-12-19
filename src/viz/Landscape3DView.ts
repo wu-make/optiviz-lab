@@ -692,8 +692,13 @@ export class Landscape3DView {
           )
         );
       };
-      addArc(pA, ch, 0x38bdf8);
-      addArc(pB, ch, col);
+      const { blended, alpha, mutated } = ov.gaMicroscope;
+      const mix = this.domainToWorld(blended[0], blended[1]).add(new THREE.Vector3(0, 0.18, 0));
+      if ((gaBeat === null || gaBeat >= 2) && alpha !== null) {
+        addArc(pA, mix, 0x38bdf8);
+        addArc(pB, mix, 0x10b981);
+      }
+      if ((gaBeat === null || gaBeat === 3) && mutated) addArc(mix, ch, col);
 
       // Translucent faded ghost cells marking natural-selection eliminated weaklings (bright crimson in GA Beat 2!)
       const highlightElim = gaBeat === 1;

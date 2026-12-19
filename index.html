@@ -8,12 +8,7 @@
       name="description"
       content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <style>body{margin:0;background:#0e1517}#app:not(.ready){display:none}</style>
   </head>
   <body>
     <div id="app">
@@ -33,6 +28,7 @@
           </div>
         </div>
 
+        <a id="field-link" href="?lab=ants">自然实验</a>
         <nav class="stage-tabs" role="tablist">
           <button class="stage-tab active" data-stage="landscape-3d" data-i18n="stage3d">3D 地形 (8)</button>
           <button class="stage-tab" data-stage="tsp-2d" data-i18n="stageTsp">2D 蚁群/TSP (4)</button>
@@ -228,6 +224,21 @@
               导出可运行代码 (Python / MATLAB)
             </button>
           </section>
+
+          <section class="panel-section learning-notes" id="learning-notes">
+            <div class="learning-notes-head">
+              <div>
+                <div class="section-label"><span class="dot dot-emerald"></span><span data-i18n="learningNotesTitle">零基础学习笔记</span></div>
+                <div class="learning-notes-sub" data-i18n="learningNotesSub">把画面、公式和算法步骤对照起来</div>
+              </div>
+              <div class="learning-notes-tools" aria-label="Note size controls">
+                <button class="note-size-btn" id="note-font-dec" title="Smaller notes">A−</button>
+                <button class="note-size-btn note-size-value" id="note-font-reset" title="Reset note size">100%</button>
+                <button class="note-size-btn" id="note-font-inc" title="Larger notes">A+</button>
+              </div>
+            </div>
+            <div id="learning-notes-content" class="learning-notes-content"></div>
+          </section>
         </aside>
       </main>
 
@@ -253,6 +264,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

@@ -9,9 +9,20 @@
 
 **OptiViz-Lab** 是一个零安装、纯浏览器运行的主流优化与寻路算法交互式可视化实验室，面向算法初学者、数学建模参赛者、高校教学与科研开发。
 
-它不再只是枯燥的“光点与折线收敛演示”，而是以 **60 FPS 实景仿生/物理演播引擎** 还原每个算法的真实灵感来源——**从蚁巢出发的 28 只六足真实工蚁**沿着路径爬行并分泌金色信息素滴、**带 DNA 染色体剪刀交叉与闪电基因突变显影台的生物遗传演化**、**展翅飞翔的 3D 鸟群 (PSO)**、**摆尾游动的 3D 锦鲤 (AFSA)**、**黄黑条纹振翅蜜蜂 (ABC)**、**吐出上升气泡网的座头鲸 (WOA)**、**头狼 $\alpha\beta\delta$ 围猎狼群 (GWO)**、**飞溅火花的熔融金属退火炉 (SA)**，以及**搭载激光雷达灯束的自动巡检机器人小车**——同时底层依然保持 100% 真实确定性数学内核，支持一键导出 **Python (NumPy) / MATLAB (`.m`)** 可运行源码。
+首页提供四项可干预的自然实验。每个场景使用独立的状态模型，画面、观察面板和计数器取自同一次模拟。右侧的对照实验可进入原有算法工作台。
 
-![OptiViz-Lab 3D 粒子群原理可视化](docs/preview.png)
+| 实验 | 可以动手试什么 | 模型与边界 |
+| --- | --- | --- |
+| 蚁群觅食 `?lab=ants` | 投放方糖、堵路、擦除信息素，追踪单只蚂蚁在路口的选择概率 | 84 只工蚁在邻接网格上寻找有限食物。返巢时沿自身记忆路径释放信息素，遇阻后搜索可接回旧路的局部绕行路径。 |
+| 遗传与伪装 `?lab=moths` | 更换树皮，比较历代翅色。点击蛾子核对亲代和突变位置 | 12 个二进制位分别控制翅色、斑点和条纹。鸟按对比度加权捕食 9 只，15 只幸存者随机配对，单点交叉后独立突变，产生 24 只子代。繁殖特写优先跟踪发生突变的真实子代。 |
+| 鱼群觅食 `?lab=fish` | 在不同位置投喂，调节感知半径和拥挤阈值 | 锦鲤根据附近鱼群和饲料决定游动方向。每粒食物只能被吃掉一次。 |
+| 模拟退火 `?lab=heat` | 对比缓冷、淬火和重新加热 | 119 个粒子按二维 Lennard-Jones 势和 Metropolis 接受规则试移。连线标记接近平衡间距的粒子。 |
+
+这些是用于解释算法灵感的简化教学模型。蛾子的基因编码、捕食强度和代际时间均为实验设定，不能直接用于真实种群预测。所有实验采用固定模拟步长，可附加 `&seed=42&paused=1` 从同一起点开始。重置会保留当前实验参数。
+
+![蚁群觅食实测](docs/field-ants.png)
+
+![亲代遗传与子代突变](docs/field-moths.png)
 
 ---
 
@@ -21,7 +32,7 @@
 
 - **🐜 蚁群经典双桥实验（点击短桥放巨石堵路，看蚁群实时重新开路！）**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=tsp-2d&algo=aco&tspMap=double-bridge)
 - **⚡ 深度学习 3D 四球滚球擂台 (`SGD` vs `Momentum` vs `RMSProp` vs `Adam`)**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=gradient-3d&algo=adam&surface=ravine)
-- **🧬 遗传算法四拍分幕教学 + 实时 DNA 染色体交叉突变台**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
+- **🧬 实数编码遗传算法的亲代混合与变异**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1)
 - **🐝 3D 生态舞台 · 黄黑条纹蜜蜂 (ABC) 与开花/凋谢 3D 花朵蜜源**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=landscape-3d&algo=abc&landscape=rastrigin)
 - **🤖 2D 栅格巡检 PK · A\* vs Dijkstra 自动小车同屏破解 U 型陷阱**：[点击体验](https://wu-make.github.io/optiviz-lab/?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap)
 
@@ -33,9 +44,9 @@
 | :---: | :---: |
 | ![蚁群双桥实验](docs/double_bridge.png) | ![深度学习4球擂台](docs/dl_gradient.png) |
 
-| 遗传算法 (GA)：四拍分幕教学 + 实时 DNA 染色体交叉突变台 | 3D 生态舞台：条纹振翅蜜蜂与开花/凋谢 3D 花朵蜜源 |
+| 遗传算法 (GA)：实数编码下的混合与变异 | 3D 生态舞台：条纹振翅蜜蜂与开花/凋谢 3D 花朵蜜源 |
 | :---: | :---: |
-| ![遗传算法生物DNA显影台](docs/ga_bio.png) | ![3D蜂群与花朵蜜源](docs/eco_bees.png) |
+| ![实数遗传算法](docs/ga-real.png) | ![3D蜂群与花朵蜜源](docs/eco_bees.png) |
 
 | 2D 中国 22 城 TSP：28 只真实六足工蚁爬行并分泌金色信息素 | 2D 栅格分屏 PK：立体障碍墙 + 自动巡检小车 A* (335格) vs Dijkstra (794格) |
 | :---: | :---: |
@@ -45,7 +56,7 @@
 
 ## 完整算法清单
 
-共实现 **13 个经典算法家族（16 种交互模式）**，全部基于确定性 `SeededRNG` 真实数学内核驱动，支持任意随机种子 100% 复现：
+算法工作台提供 **17 个算法家族的 20 种交互模式**。
 
 ### 舞台一：3D 连续函数地形优化（8 种算法）
 内置 5 大标准测试函数：`Rastrigin`（多峰陷阱）、`Ackley`（陡峭深渊）、`Rosenbrock`（狭长香蕉谷）、`Sphere`（单峰基准）、`Schwefel`（强欺骗性远端最优），并支持 **鼠标点击 3D 地形实时挖深坑 / 造山峰**！
@@ -81,6 +92,10 @@
 | **贪心最佳优先 (GBFS)** | $f(n) = h(n)$ | 路径 `39.73`（非最优）—— 一头扎进 U 型凹槽后被迫绕远 |
 | **RRT\* 渐近最优采样树** | 连续空间随机树 + 邻域重布线 Rewire | 无需网格，持续重布线拉直路径（机械臂/自动驾驶规划核心） |
 
+### 舞台四 · 梯度优化器
+
+SGD、Momentum、RMSProp 和 Adam 从同一点出发，比较它们在狭长峡谷、鞍点、Rosenbrock 和 Beale 曲面上的运动轨迹。
+
 ---
 
 ## 核心特色设计
@@ -89,6 +104,12 @@
 2. **双算法 PK 擂台**：任意两个同类算法同场竞技，共享完全一致的地形、城市、障碍与随机种子，实时绘制双色收敛曲线与领先指标。
 3. **KaTeX 数学原理速查卡 + 实时分步解说**：右侧实时用自然语言解说本步算法决策，并附带清晰排版的核心公式、自然灵感、调参指南与优缺点对比，支持一键中/英文切换。
 4. **一键录屏 (`.webm`) + 论文级数据导出 (`.csv` / 高清 `.png`) + 源码导出**：支持在任意 3D/2D 舞台一键录制 5 秒高清演示视频直接贴入 PPT 或短视频；支持导出全过程 `.csv` 收敛数据、2x 高清收敛曲线 `.png`，以及同步当前参数与 Seed 的独立 `.py`（NumPy）或 `.m`（MATLAB）源码。
+
+### 零基础学习笔记
+
+工作台右侧新增了按算法同步的学习笔记。每个算法都有四个可展开小节：一句话理解、画面与公式的对应、术语小词典、模型边界。`A− / 100% / A+` 可以调整笔记字号，便于课堂投影、手机阅读和逐步讲解。
+
+笔记会明确区分自然启发、物理类比和工程搜索。例如，蚂蚁、狼群、鲸鱼和蜜蜂使用相应的群体行为模型；DE、A*、Dijkstra、RRT* 和梯度优化器会明确说明它们是数值或工程方法，动物、树枝和滚球只是帮助理解状态更新的可视化。
 
 ---
 
@@ -107,10 +128,11 @@ npm run dev
 npm run build
 ```
 
-运行全算法自动化测试（验证全部 8 个连续算法收敛性与随机种子确定性、4 个 TSP 算法路径优化、4 个栅格寻路算法无碰撞与 A\* 最优性定理，并对全部 16 份导出的 Python 脚本执行 `py_compile` 语法检查与真实运行）：
+`npm test` 还会检查 20 份零基础笔记是否完整、自然实验中的物资守恒、轨迹连续性、遗传来源、环境选择和粒子能量，并运行 20 种工作台模式的回归测试。需要可用的 Python 和 NumPy。测试会编译检查 20 份 Python 导出脚本，并运行其中 5 份。`npm run offline` 另行生成可直接打开的 `dist/OptiViz-Lab.html`。
 
 ```bash
-node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ server: { middlewareMode: true }, appType: 'custom' }); try { await s.ssrLoadModule('/scripts/verify-all.ts'); } finally { await s.close(); }"
+npm test
+npm run offline
 ```
 
 ## 开源协议

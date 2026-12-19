@@ -1,7 +1,9 @@
 # OptiViz-Lab
 
-> Interactive, zero-install browser laboratory that brings 13+ optimization and pathfinding algorithms to life at 60 FPS using real biological and physical metaphors (crawling 6-legged ants, biological GA DNA chromosome crossover microscope, flapping 3D birds, swimming koi fish, buzzing honeybees, bubble-net whales, hunting wolf packs, molten annealing furnace, and autonomous LiDAR rovers).
+> Four interactive teaching models accompany a workbench with 20 optimization and pathfinding modes. Local ant foraging, moth camouflage, koi schooling and particle annealing each have their own simulator.
 
+- Nature lab queries: ?lab=ants, ?lab=moths, ?lab=fish, ?lab=heat
+- Offline build: npm run offline
 - Live Demo: https://wu-make.github.io/optiviz-lab/
 - Repository: https://github.com/wu-make/optiviz-lab
 - License: MIT
@@ -18,9 +20,10 @@ Surfaces: Ill-Conditioned Ravine, Hyperbolic Saddle Point, Rosenbrock Banana Val
 
 ### Classic Textbook Experiments & Exports
 - Ant Colony Deneubourg Double-Bridge Experiment (Nest <-> Short/Long Bridges <-> Sugar Cube with interactive boulder blocking & dynamic rerouting).
-- GA 4-Beat Micro-Phase Teaching Mode (Evaluate -> Selection -> DNA Crossover -> Mutation).
+- GA 4-Beat Micro-Phase Teaching Mode (Evaluate -> Selection -> Real-valued blend or copy -> Mutation check).
 - 3D Ecological Props (shimmering water surface for AFSA/WOA, blooming/wilting 3D flowers for ABC).
 - 1-Click 5s Canvas WebM Video Recording, CSV telemetry export, and 2x High-DPI Chart PNG export.
+- Beginner notes for all 20 algorithms: expandable plain-language explanation, scene-to-equation mapping, glossary, model boundary, and A−/A+/100% note scaling.
 
 ### Stage 1: 3D Continuous Landscape Optimization
 Benchmarks: Rastrigin, Ackley, Rosenbrock, Sphere, Schwefel + interactive click-to-sculpt custom pits and peaks.

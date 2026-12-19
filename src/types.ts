@@ -77,17 +77,14 @@ export interface ContinuousOverlay {
     r3: [number, number];
     mutant: [number, number];
   };
-  /** GA biological parent crossover & DNA chromosome microscope */
+  /** Actual real-valued crossover and mutation operands */
   gaMicroscope?: {
     parentA: [number, number];
     parentB: [number, number];
     child: [number, number];
     mutated: boolean;
-    parentABits: string;
-    parentBBits: string;
-    childBits: string;
-    cutIndex: number;
-    mutatedBitIndex: number; // -1 if no mutation
+    blended: [number, number];
+    alpha: number | null;
     parentAFit: number;
     parentBFit: number;
     childFit: number;
