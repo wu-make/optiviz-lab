@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OptiViz-Lab — Interactive Optimization &amp; Search Algorithm Lab</title>
+    <meta
+      name="description"
+      content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
+    />
+    <style>body{background:#0e1517;margin:0}#app:not(.ready){display:none}</style>
+    <script type="module" crossorigin src="./assets/index-BSEsB65R.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top Studio Bar -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 17l5-8 4 5 4-9 5 12" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="8" cy="9" r="1.6" fill="currentColor" />
+              <circle cx="16" cy="5" r="1.6" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">OptiViz-Lab</span>
+            <span class="brand-sub" data-i18n="subtitle">可视化交互式算法原理实验室</span>
+          </div>
+        </div>
+
+        <a id="field-link" href="?lab=ants">自然实验</a>
+        <nav class="stage-tabs" role="tablist">
+          <button class="stage-tab active" data-stage="landscape-3d" data-i18n="stage3d">3D 地形 (8)</button>
+          <button class="stage-tab" data-stage="tsp-2d" data-i18n="stageTsp">2D 蚁群/TSP (4)</button>
+          <button class="stage-tab" data-stage="grid-2d" data-i18n="stageGrid">2D 寻路 (4)</button>
+          <button class="stage-tab" data-stage="gradient-3d" data-i18n="stageGrad">DL 梯度滚球 (4)</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="mode-switch">
+            <button class="mode-btn active" id="btn-mode-single" data-i18n="modeSingle">单算法精讲</button>
+            <button class="mode-btn" id="btn-mode-arena" data-i18n="modeArena">双算法 PK 擂台</button>
+          </div>
+          <button class="btn-export-top" id="btn-open-export">
+            <span>&lt;/&gt;</span>
+            <span id="btn-export-short">Code</span>
+          </button>
+          <button class="btn-lang" id="btn-lang" title="Switch Language">EN</button>
+          <a
+            class="btn-github"
+            href="https://github.com/wu-make/optiviz-lab"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="GitHub Repository"
+          >
+            GitHub
+          </a>
+        </div>
+      </header>
+
+      <!-- Main 3-Column Studio Workbench -->
+      <main class="workbench">
+        <!-- Left Control Sidebar -->
+        <aside class="panel panel-left">
+          <section class="panel-section">
+            <div class="section-label">
+              <span class="dot dot-cyan"></span>
+              <span data-i18n="algoALabel">主算法 (青色)</span>
+            </div>
+            <div class="algo-grid" id="algo-a-grid"></div>
+          </section>
+
+          <section class="panel-section hidden" id="section-algo-b">
+            <div class="section-label">
+              <span class="dot dot-rose"></span>
+              <span data-i18n="algoBLabel">PK 对手算法 (玫红)</span>
+            </div>
+            <div class="algo-grid" id="algo-b-grid"></div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-label" data-i18n="problemLabel">测试场景 / 地形</div>
+            <select class="select-input" id="problem-select"></select>
+            <div class="problem-formula" id="problem-formula"></div>
+
+            <!-- Interactive Canvas Tools (Stage-specific) -->
+            <div class="tool-row" id="tools-3d">
+              <button class="tool-btn active" data-tool="orbit" data-i18n="toolOrbit">旋转视角</button>
+              <button class="tool-btn" data-tool="pit" data-i18n="toolPit">点地形挖深坑</button>
+              <button class="tool-btn" data-tool="peak" data-i18n="toolPeak">点地形造山峰</button>
+              <button class="tool-btn tool-btn-muted" id="btn-clear-bumps" data-i18n="clearBumps">清空自绘地形</button>
+            </div>
+            <div class="canvas-hint hidden" id="hint-tsp" data-i18n="tspHint"></div>
+            <div class="canvas-hint-row hidden" id="tools-bridge">
+              <span class="canvas-hint" data-i18n="bridgeHint"></span>
+              <button class="tool-btn tool-btn-amber" id="btn-bridge-stone" data-i18n="blockShortBtn">🪨 放巨石堵住短桥</button>
+            </div>
+            <div class="canvas-hint hidden" id="hint-grad" data-i18n="gradHint"></div>
+            <div class="canvas-hint-row hidden" id="tools-grid">
+              <span class="canvas-hint" data-i18n="gridHint"></span>
+              <button class="tool-btn tool-btn-muted" id="btn-clear-walls" data-i18n="clearWalls">清空障碍墙</button>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-header-row">
+              <span class="section-label" data-i18n="paramsTitle">超参数实时调节</span>
+              <div class="seed-box">
+                <label for="seed-input">Seed</label>
+                <input id="seed-input" type="number" value="42" min="1" max="99999" />
+              </div>
+            </div>
+            <div id="params-container" class="params-list"></div>
+          </section>
+
+          <section class="panel-section failure-section">
+            <div class="section-label warning-label">
+              <span>⚡</span>
+              <span data-i18n="failureTitle">1 键复现「经典翻车案例」</span>
+            </div>
+            <div id="failure-list" class="failure-list"></div>
+          </section>
+        </aside>
+
+        <!-- Center Visual Viewport -->
+        <section class="viewport-wrap">
+          <div id="stage-container" class="stage-container"></div>
+
+          <!-- Top-left Live Telemetry & Mechanistic HUD -->
+          <div class="hud-top">
+            <div class="hud-metrics" id="hud-metrics"></div>
+            <div class="hud-mechanism hidden" id="hud-mechanism"></div>
+          </div>
+
+          <!-- Bio-Metaphor Live Stage Widget (GA DNA Evolution Lab / SA Molten Furnace) -->
+          <div class="bio-stage-widget hidden" id="bio-stage-widget"></div>
+
+          <!-- Active Failure Mode Banner -->
+          <div class="failure-banner hidden" id="failure-banner">
+            <div class="failure-banner-body">
+              <strong id="failure-banner-title"></strong>
+              <p id="failure-banner-desc"></p>
+            </div>
+            <button id="failure-banner-close" class="failure-banner-close" aria-label="Dismiss">×</button>
+          </div>
+
+          <!-- Bottom Floating Playback Controls -->
+          <div class="playback-dock">
+            <button class="dock-btn dock-btn-primary" id="btn-play">▶ <span id="play-label">播放</span></button>
+            <button class="dock-btn" id="btn-step" data-i18n="step">单步 +1</button>
+            <button class="dock-btn" id="btn-reset" data-i18n="reset">重置</button>
+            <div class="dock-divider"></div>
+            <div class="speed-group">
+              <span class="speed-caption" data-i18n="speedLabel">速度</span>
+              <button class="speed-pill" data-speed="0.25">0.25x</button>
+              <button class="speed-pill" data-speed="0.5">0.5x</button>
+              <button class="speed-pill active" data-speed="1">1x</button>
+              <button class="speed-pill" data-speed="2">2x</button>
+              <button class="speed-pill" data-speed="4">4x</button>
+            </div>
+            <div class="dock-divider"></div>
+            <button class="dock-btn hidden" id="btn-ga-4beat" data-i18n="ga4BeatBtn">🎬 四拍分幕教学</button>
+            <button class="dock-btn dock-btn-rec" id="btn-record-video" data-i18n="recordBtn">🎥 录屏 5s</button>
+          </div>
+        </section>
+
+        <!-- Right Principle & Metrics Panel -->
+        <aside class="panel panel-right">
+          <section class="panel-section">
+            <div class="section-header-row">
+              <span class="section-label" data-i18n="chartTitle">收敛曲线</span>
+              <div class="chart-tools">
+                <div class="chart-legend" id="chart-legend"></div>
+                <button class="mini-export-btn" id="btn-export-csv" data-i18n="exportCsvBtn" title="Export CSV">CSV</button>
+                <button class="mini-export-btn" id="btn-export-png" data-i18n="exportPngBtn" title="Export High-DPI PNG">PNG</button>
+              </div>
+            </div>
+            <div class="chart-box">
+              <canvas id="metrics-canvas"></canvas>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-label" data-i18n="narrationTitle">本步原理解说</div>
+            <div class="narration-box" id="narration-box"></div>
+          </section>
+
+          <section class="panel-section card-section">
+            <div class="card-header">
+              <div>
+                <div class="card-algo-name" id="card-name"></div>
+                <div class="card-tagline" id="card-tagline"></div>
+              </div>
+              <span class="family-badge" id="card-family"></span>
+            </div>
+
+            <div class="formula-card">
+              <div class="formula-label" data-i18n="formulaLabel">核心数学公式</div>
+              <div class="katex-slot" id="card-formula"></div>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-title" data-i18n="inspirationLabel">自然灵感与直觉</div>
+              <p id="card-inspiration"></p>
+            </div>
+
+            <div class="card-block card-block-tip">
+              <div class="card-block-title" data-i18n="tuningLabel">观察与调参指南</div>
+              <p id="card-tuning"></p>
+            </div>
+
+            <div class="pros-cons-grid">
+              <div class="pc-box pc-pro">
+                <div class="pc-title" data-i18n="prosLabel">优势</div>
+                <p id="card-pros"></p>
+              </div>
+              <div class="pc-box pc-con">
+                <div class="pc-title" data-i18n="consLabel">局限</div>
+                <p id="card-cons"></p>
+              </div>
+            </div>
+
+            <button class="btn-export-full" id="btn-open-export-2" data-i18n="exportBtn">
+              导出可运行代码 (Python / MATLAB)
+            </button>
+          </section>
+
+          <section class="panel-section learning-notes" id="learning-notes">
+            <div class="learning-notes-head">
+              <div>
+                <div class="section-label"><span class="dot dot-emerald"></span><span data-i18n="learningNotesTitle">零基础学习笔记</span></div>
+                <div class="learning-notes-sub" data-i18n="learningNotesSub">把画面、公式和算法步骤对照起来</div>
+              </div>
+              <div class="learning-notes-tools" aria-label="Note size controls">
+                <button class="note-size-btn" id="note-font-dec" title="Smaller notes">A−</button>
+                <button class="note-size-btn note-size-value" id="note-font-reset" title="Reset note size">100%</button>
+                <button class="note-size-btn" id="note-font-inc" title="Larger notes">A+</button>
+              </div>
+            </div>
+            <div id="learning-notes-content" class="learning-notes-content"></div>
+          </section>
+        </aside>
+      </main>
+
+      <!-- Code Export Modal -->
+      <div class="modal-backdrop hidden" id="code-modal">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="modal-title" data-i18n="exportTitle">可运行代码导出</h2>
+            <button class="modal-close" id="btn-close-modal">×</button>
+          </div>
+          <div class="modal-toolbar">
+            <div class="code-lang-tabs">
+              <button class="code-tab active" data-codelang="python">Python (NumPy)</button>
+              <button class="code-tab" data-codelang="matlab">MATLAB (.m)</button>
+            </div>
+            <div class="modal-actions">
+              <button class="dock-btn dock-btn-primary" id="btn-copy-code" data-i18n="copyCode">复制代码</button>
+              <button class="dock-btn" id="btn-download-code" data-i18n="downloadCode">下载源码文件</button>
+            </div>
+          </div>
+          <pre class="code-preview"><code id="code-output"></code></pre>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
