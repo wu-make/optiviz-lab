@@ -11,7 +11,7 @@
       content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
     />
     <style>body{background:#0e1517;margin:0}#app:not(.ready){display:none}</style>
-    <script type="module" crossorigin src="./assets/index-B52q73gC.js"></script>
+    <script type="module" crossorigin src="./assets/index-CCrZhD9s.js"></script>
   </head>
   <body>
     <div id="app">
@@ -53,6 +53,7 @@
           <button class="btn-mode-utility" id="btn-open-report" data-i18n="reportButton">实验报告</button>
           <button class="btn-mode-utility" id="btn-history" data-i18n="historyButton">历史</button>
           <button class="btn-mode-utility" id="btn-open-lessons" data-i18n="lessonsButton">课程路线</button>
+          <button class="btn-mode-utility" id="btn-open-benchmark" data-i18n="benchmarkButton">基准测试</button>
           <button class="btn-mode-utility hidden" id="btn-install-app" data-i18n="installApp">安装应用</button>
           <button class="btn-mode-utility" id="btn-presentation" data-i18n="presentationMode" aria-keyshortcuts="P">演示模式</button>
           <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
@@ -310,10 +311,26 @@
         <div class="modal-card lessons-card">
           <div class="modal-header">
             <h2 data-i18n="lessonsTitle">课程路线</h2>
+            <span class="lesson-progress" id="lesson-progress">0 / 5</span>
             <button class="modal-close" id="btn-close-lessons">×</button>
           </div>
           <div class="lessons-intro" data-i18n="lessonsIntro">从自然实验走到工程算法，每一步都能单独重播。</div>
           <div id="lesson-list" class="lesson-list"></div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop hidden" id="benchmark-modal">
+        <div class="modal-card benchmark-card">
+          <div class="modal-header">
+            <h2 data-i18n="benchmarkTitle">多 Seed 基准测试</h2>
+            <button class="modal-close" id="btn-close-benchmark">×</button>
+          </div>
+          <div class="benchmark-toolbar">
+            <span id="benchmark-status" data-i18n="benchmarkIntro">用 5 个相邻 Seed 重复当前实验，查看稳定性。</span>
+            <button class="dock-btn dock-btn-primary" id="btn-run-benchmark" data-i18n="runBenchmark">运行 5 次</button>
+          </div>
+          <div id="benchmark-summary" class="benchmark-summary"></div>
+          <div class="benchmark-table-wrap"><table class="benchmark-table"><thead><tr><th data-i18n="benchmarkSeed">Seed</th><th data-i18n="benchmarkValue">结果</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
         </div>
       </div>
     </div>
