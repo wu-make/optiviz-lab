@@ -87,6 +87,18 @@ interface BenchmarkResult {
   value: number;
 }
 
+interface BenchmarkRun {
+  stage: StageId;
+  algo: AnyAlgoId;
+  metric: string;
+  results: BenchmarkResult[];
+  mean: number;
+  std: number;
+  min: number;
+  max: number;
+  createdAt: number;
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -150,6 +162,10 @@ class OptiVizApp {
   private installPrompt: InstallPromptEvent | null = null;
   private completedLessons = new Set<string>();
   private benchmarkRunning = false;
+  private benchmarkRuns: BenchmarkRun[] = [];
+  private lastBenchmarkResults: BenchmarkResult[] = [];
+  private reportNotes = '';
+  private highContrast = false;
 
   // Views
   private view3d: Landscape3DView;
@@ -201,6 +217,7 @@ class OptiVizApp {
     this.view3d.setTerrainClarity(this.terrainClarity);
     this.loadHistory();
     this.loadLessonProgress();
+    this.loadBenchmarkHistory();
     this.bindUI();
     this.applyLanguage();
     this.syncStageUI();
@@ -251,6 +268,10 @@ class OptiVizApp {
     if (q.get('beginner') === '1') this.beginnerMode = true;
     if (q.get('clarity') === '1') this.terrainClarity = true;
     if (q.get('present') === '1') this.presentationMode = true;
+    if (q.get('contrast') === '1') this.highContrast = true;
+    else {
+      try { this.highContrast = localStorage.getItem('optiviz.highContrast') === '1'; } catch { this.highContrast = false; }
+    }
     if (q.get('bridge') === '1') this.bridgeShortBlocked = true;
 
     const seedParam = Number(q.get('seed'));
@@ -342,6 +363,9 @@ class OptiVizApp {
     });
 
     document.getElementById('btn-open-report')!.addEventListener('click', () => {
+      this.loadReportNote();
+      const notes = document.getElementById('report-notes') as HTMLTextAreaElement | null;
+      if (notes) notes.value = this.reportNotes;
       this.renderReport();
       document.getElementById('report-modal')!.classList.remove('hidden');
       this.recordCurrentExperiment();
@@ -397,6 +421,18 @@ class OptiVizApp {
     });
     document.getElementById('btn-run-benchmark')!.addEventListener('click', () => {
       void this.runBenchmark();
+    });
+    document.getElementById('btn-export-benchmark')!.addEventListener('click', () => this.downloadBenchmarkCsv());
+    document.getElementById('report-notes')!.addEventListener('input', (event) => {
+      this.reportNotes = (event.target as HTMLTextAreaElement).value;
+      this.persistReportNote();
+    });
+
+    document.getElementById('btn-toggle-contrast')!.addEventListener('click', () => {
+      this.highContrast = !this.highContrast;
+      this.persistContrast();
+      this.syncContrastMode();
+      this.syncShareUrl();
     });
     document.getElementById('btn-install-app')!.addEventListener('click', () => {
       void this.installApp();
@@ -790,6 +826,7 @@ class OptiVizApp {
     this.renderPrincipleCard();
     this.syncBeginnerMode();
     this.syncPresentationMode();
+    this.syncContrastMode();
     if (this.stage === 'landscape-3d') {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
     } else if (this.stage === 'gradient-3d') {
@@ -821,6 +858,10 @@ class OptiVizApp {
       const key = el.dataset.i18n!;
       if (dict[key]) el.textContent = dict[key];
     });
+    document.querySelectorAll<HTMLElement>('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.dataset.i18nPlaceholder!;
+      if (dict[key]) el.setAttribute('placeholder', dict[key]);
+    });
     document.getElementById('btn-lang')!.textContent = this.lang === 'zh' ? 'EN' : '中文';
     this.renderChartLegend();
   }
@@ -844,6 +885,15 @@ class OptiVizApp {
     button.classList.toggle('active-toggle', this.presentationMode);
     button.textContent = this.presentationMode ? TEXT[this.lang].exitPresentation : TEXT[this.lang].presentationMode;
     exit.classList.toggle('hidden', !this.presentationMode);
+  }
+
+  private syncContrastMode(): void {
+    const app = document.getElementById('app');
+    const button = document.getElementById('btn-toggle-contrast') as HTMLButtonElement | null;
+    if (!app || !button) return;
+    app.classList.toggle('high-contrast', this.highContrast);
+    button.classList.toggle('active-toggle', this.highContrast);
+    button.textContent = this.highContrast ? TEXT[this.lang].exitContrastMode : TEXT[this.lang].contrastMode;
   }
 
   private renderBeginnerGuide(): void {
@@ -994,6 +1044,9 @@ class OptiVizApp {
       `- ${this.lang === 'zh' ? '操作' : 'Operation'}: ${document.getElementById('formula-operation')?.textContent ?? ''}`,
       `- ${this.lang === 'zh' ? '解说' : 'Narration'}: ${this.currentNarration()}`,
       '',
+      `## ${this.lang === 'zh' ? '实验备注' : 'Experiment notes'}`,
+      this.reportNotes || (this.lang === 'zh' ? '暂无备注' : 'No notes yet'),
+      '',
       `## ${this.lang === 'zh' ? '复现链接' : 'Replay link'}`,
       this.buildShareUrl(),
     ].join('\n');
@@ -1067,6 +1120,7 @@ class OptiVizApp {
       formula: ALGO_SPECS[this.algoA].formulaLatex,
       currentOperation: document.getElementById('formula-operation')?.textContent ?? '',
       narration: this.currentNarration(),
+      notes: this.reportNotes,
       replayUrl: this.buildShareUrl(),
     };
   }
@@ -1275,6 +1329,7 @@ class OptiVizApp {
     if (status) status.textContent = TEXT[this.lang].benchmarkIntro;
     if (rows) rows.innerHTML = '';
     if (summary) summary.innerHTML = '';
+    this.renderBenchmarkHistory();
   }
 
   private async runBenchmark(): Promise<void> {
@@ -1296,14 +1351,75 @@ class OptiVizApp {
     const std = Math.sqrt(variance);
     const min = Math.min(...values);
     const max = Math.max(...values);
+    this.lastBenchmarkResults = results;
+    this.benchmarkRuns = [{ stage: this.stage, algo: this.algoA, metric: this.benchmarkMetricName(), results, mean, std, min, max, createdAt: Date.now() }, ...this.benchmarkRuns].slice(0, 8);
+    this.persistBenchmarkHistory();
     const format = (value: number) => value.toFixed(6);
     const rows = document.getElementById('benchmark-rows');
     const summary = document.getElementById('benchmark-summary');
     if (rows) rows.innerHTML = results.map((result) => `<tr><td>${result.seed}</td><td>${format(result.value)}</td></tr>`).join('');
     if (summary) summary.innerHTML = `<div><span>${TEXT[this.lang].benchmarkMetric}</span><strong>${this.benchmarkMetricName()}</strong></div><div><span>${TEXT[this.lang].benchmarkMean}</span><strong>${format(mean)}</strong></div><div><span>${TEXT[this.lang].benchmarkStd}</span><strong>${format(std)}</strong></div><div><span>${TEXT[this.lang].benchmarkRange}</span><strong>${format(min)} – ${format(max)}</strong></div>`;
     if (status) status.textContent = `${TEXT[this.lang].benchmarkMetric} · ${this.algoA.toUpperCase()}`;
+    this.renderBenchmarkHistory();
     if (button) button.disabled = false;
     this.benchmarkRunning = false;
+  }
+
+  private renderBenchmarkHistory(): void {
+    const root = document.getElementById('benchmark-history');
+    if (!root) return;
+    if (!this.benchmarkRuns.length) {
+      root.innerHTML = `<strong>${TEXT[this.lang].benchmarkHistory}</strong><span>${TEXT[this.lang].benchmarkNoHistory}</span>`;
+      return;
+    }
+    root.innerHTML = `<strong>${TEXT[this.lang].benchmarkHistory}</strong>${this.benchmarkRuns.slice(0, 5).map((run) => `<div><span>${run.algo.toUpperCase()} · ${run.metric}</span><b>μ ${run.mean.toFixed(4)} · σ ${run.std.toFixed(4)}</b></div>`).join('')}`;
+  }
+
+  private loadBenchmarkHistory(): void {
+    try {
+      const raw = localStorage.getItem('optiviz.benchmarkRuns.v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) this.benchmarkRuns = parsed.filter((run): run is BenchmarkRun => run && typeof run.stage === 'string' && typeof run.algo === 'string' && Array.isArray(run.results)).slice(0, 8);
+    } catch {
+      this.benchmarkRuns = [];
+    }
+  }
+
+  private persistBenchmarkHistory(): void {
+    try {
+      localStorage.setItem('optiviz.benchmarkRuns.v1', JSON.stringify(this.benchmarkRuns));
+    } catch {
+      // Benchmark history is optional in private browsing.
+    }
+  }
+
+  private downloadBenchmarkCsv(): void {
+    if (!this.lastBenchmarkResults.length) return;
+    const lines = ['stage,algorithm,metric,seed,value', ...this.lastBenchmarkResults.map((result) => `${this.stage},${this.algoA},"${this.benchmarkMetricName().replace(/"/g, '""')}",${result.seed},${result.value}`)];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `optiviz_benchmark_${this.stage}_${this.algoA}_seed${this.seed}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private reportNoteKey(): string {
+    const problem = this.stage === 'landscape-3d' ? this.landscapeId : this.stage === 'tsp-2d' ? this.tspMapId : this.stage === 'grid-2d' ? this.gridPresetId : this.gradSurfaceId;
+    return `optiviz.note.v1.${this.stage}.${this.algoA}.${problem}.${this.seed}`;
+  }
+
+  private loadReportNote(): void {
+    try { this.reportNotes = localStorage.getItem(this.reportNoteKey()) ?? ''; } catch { this.reportNotes = ''; }
+  }
+
+  private persistReportNote(): void {
+    try { localStorage.setItem(this.reportNoteKey(), this.reportNotes); } catch { /* optional local note */ }
+  }
+
+  private persistContrast(): void {
+    try { localStorage.setItem('optiviz.highContrast', this.highContrast ? '1' : '0'); } catch { /* optional preference */ }
   }
 
   private async installApp(): Promise<void> {
@@ -1331,6 +1447,7 @@ class OptiVizApp {
     if (this.beginnerMode) q.set('beginner', '1');
     if (this.terrainClarity) q.set('clarity', '1');
     if (this.presentationMode) q.set('present', '1');
+    if (this.highContrast) q.set('contrast', '1');
     if (this.ga4BeatEnabled) q.set('ga4beat', '1');
 
     if (this.stage === 'landscape-3d') {
