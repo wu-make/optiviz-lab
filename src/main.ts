@@ -77,6 +77,11 @@ interface SavedExperiment {
   savedAt: number;
 }
 
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -137,6 +142,7 @@ class OptiVizApp {
   private timelineMax = 120;
   private recentExperiments: SavedExperiment[] = [];
   private presentationMode = false;
+  private installPrompt: InstallPromptEvent | null = null;
 
   // Views
   private view3d: Landscape3DView;
@@ -359,6 +365,29 @@ class OptiVizApp {
       const popover = document.getElementById('history-popover')!;
       popover.classList.toggle('hidden');
       this.renderHistoryPopover();
+    });
+
+    document.getElementById('btn-open-lessons')!.addEventListener('click', () => {
+      this.renderLessons();
+      document.getElementById('lessons-modal')!.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-lessons')!.addEventListener('click', () => {
+      document.getElementById('lessons-modal')!.classList.add('hidden');
+    });
+    document.getElementById('lessons-modal')!.addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) document.getElementById('lessons-modal')!.classList.add('hidden');
+    });
+    document.getElementById('btn-install-app')!.addEventListener('click', () => {
+      void this.installApp();
+    });
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      this.installPrompt = event as InstallPromptEvent;
+      document.getElementById('btn-install-app')?.classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      this.installPrompt = null;
+      document.getElementById('btn-install-app')?.classList.add('hidden');
     });
 
     window.addEventListener('keydown', (event) => {
@@ -1084,6 +1113,59 @@ class OptiVizApp {
         if (item) window.location.href = item.url;
       });
     });
+  }
+
+  private renderLessons(): void {
+    const root = document.getElementById('lesson-list');
+    if (!root) return;
+    const base = window.location.pathname;
+    const lessons = [
+      {
+        index: '01',
+        title: this.lang === 'zh' ? '蚂蚁双桥：正反馈与改道' : 'Ant double bridge: feedback and rerouting',
+        goal: this.lang === 'zh' ? '观察真实蚂蚁在短桥与长桥之间形成偏好，再用巨石测试重路由。' : 'Watch ants form a bridge preference, then block it and observe rerouting.',
+        url: `${base}?lab=ants&lang=${this.lang}`,
+      },
+      {
+        index: '02',
+        title: this.lang === 'zh' ? '遗传与伪装：选择、交叉、突变' : 'Evolution and camouflage: selection, crossover, mutation',
+        goal: this.lang === 'zh' ? '从蛾子的亲代基因看到环境选择如何改变下一代。' : 'See how environmental selection changes the next generation of moths.',
+        url: `${base}?lab=moths&lang=${this.lang}`,
+      },
+      {
+        index: '03',
+        title: this.lang === 'zh' ? 'GA 3D：实数基因的混合' : 'GA 3D: blending real-valued genes',
+        goal: this.lang === 'zh' ? '把生物学叙事和连续函数优化的交叉、变异逐项对应起来。' : 'Map biological crossover and mutation to continuous optimization.',
+        url: `${base}?stage=landscape-3d&algo=ga&landscape=rastrigin&ga4beat=1&lang=${this.lang}`,
+      },
+      {
+        index: '04',
+        title: this.lang === 'zh' ? 'A* 与 Dijkstra：启发式是否值得' : 'A* vs Dijkstra: why use a heuristic',
+        goal: this.lang === 'zh' ? '在同一张 U 型地图上比较最短路径和节点展开数量。' : 'Compare shortest paths and expanded nodes on the same U-trap map.',
+        url: `${base}?stage=grid-2d&algo=astar&algoB=dijkstra&arena=1&grid=u-trap&lang=${this.lang}`,
+      },
+      {
+        index: '05',
+        title: this.lang === 'zh' ? '梯度滚球：Adam 的自适应步长' : 'Gradient race: Adam adapts its step',
+        goal: this.lang === 'zh' ? '在同一损失曲面上观察 SGD、Momentum、RMSProp 和 Adam 的差异。' : 'Compare SGD, Momentum, RMSProp and Adam on one loss surface.',
+        url: `${base}?stage=gradient-3d&algo=adam&surface=ravine&lang=${this.lang}`,
+      },
+    ];
+    root.innerHTML = lessons.map((lesson) => `
+      <article class="lesson-card">
+        <span class="lesson-index">${lesson.index}</span>
+        <div class="lesson-copy"><strong>${lesson.title}</strong><p><b>${TEXT[this.lang].lessonGoal}</b> · ${lesson.goal}</p></div>
+        <a class="lesson-open" href="${lesson.url}">${TEXT[this.lang].lessonOpen}</a>
+      </article>
+    `).join('');
+  }
+
+  private async installApp(): Promise<void> {
+    if (!this.installPrompt) return;
+    await this.installPrompt.prompt();
+    await this.installPrompt.userChoice;
+    this.installPrompt = null;
+    document.getElementById('btn-install-app')?.classList.add('hidden');
   }
 
   private buildShareUrl(): string {
