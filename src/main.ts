@@ -246,6 +246,7 @@ class OptiVizApp {
     this.bindUI();
     this.applyLanguage();
     this.syncStageUI();
+    this.syncSessionButtons();
     this.resetSolvers();
 
     if (urlSteps > 0) {
@@ -468,6 +469,23 @@ class OptiVizApp {
       this.persistContrast();
       this.syncContrastMode();
       this.syncShareUrl();
+    });
+    document.getElementById('btn-save-session')!.addEventListener('click', () => this.saveSession());
+    document.getElementById('btn-restore-session')!.addEventListener('click', () => this.restoreSession());
+    document.getElementById('btn-import-json')!.addEventListener('click', () => {
+      (document.getElementById('import-json-input') as HTMLInputElement).click();
+    });
+    document.getElementById('import-json-input')!.addEventListener('change', (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      void file.text().then((text) => {
+        try {
+          this.applyImportedState(JSON.parse(text));
+        } catch {
+          window.alert(TEXT[this.lang].importJsonError);
+        }
+        (event.target as HTMLInputElement).value = '';
+      });
     });
     document.getElementById('btn-install-app')!.addEventListener('click', () => {
       void this.installApp();
@@ -1223,6 +1241,10 @@ class OptiVizApp {
       terrainClarity: this.terrainClarity,
       beginnerMode: this.beginnerMode,
       presentationMode: this.presentationMode,
+      highContrast: this.highContrast,
+      bridgeShortBlocked: this.bridgeShortBlocked,
+      ga4BeatEnabled: this.ga4BeatEnabled,
+      speed: this.speed,
       metrics: this.reportMetrics(),
       formula: ALGO_SPECS[this.algoA].formulaLatex,
       currentOperation: document.getElementById('formula-operation')?.textContent ?? '',
@@ -1241,6 +1263,138 @@ class OptiVizApp {
     anchor.download = `optiviz_${this.stage}_${this.algoA}_step${this.currentIteration()}_seed${this.seed}.json`;
     anchor.click();
     URL.revokeObjectURL(url);
+  }
+
+  private saveSession(): void {
+    try {
+      localStorage.setItem('optiviz.session.v1', JSON.stringify(this.buildExperimentState()));
+      this.syncSessionButtons();
+    } catch {
+      window.alert(TEXT[this.lang].importJsonError);
+    }
+  }
+
+  private restoreSession(): void {
+    try {
+      const raw = localStorage.getItem('optiviz.session.v1');
+      if (!raw) return;
+      this.applyImportedState(JSON.parse(raw));
+    } catch {
+      window.alert(TEXT[this.lang].importJsonError);
+    }
+  }
+
+  private syncSessionButtons(): void {
+    const restore = document.getElementById('btn-restore-session');
+    if (!restore) return;
+    let hasSession = false;
+    try { hasSession = Boolean(localStorage.getItem('optiviz.session.v1')); } catch { hasSession = false; }
+    restore.classList.toggle('hidden', !hasSession);
+  }
+
+  private applyImportedState(raw: unknown): void {
+    if (!raw || typeof raw !== 'object') throw new Error('invalid state');
+    const state = raw as Record<string, unknown>;
+    if (state.schema && state.schema !== 'optiviz-lab-experiment-v1') throw new Error('unsupported state schema');
+    const stage = state.stage as StageId;
+    const algorithm = state.algorithm as AnyAlgoId;
+    if (!STAGE_ALGOS[stage] || !ALGO_SPECS[algorithm] || ALGO_SPECS[algorithm].stage !== stage) throw new Error('invalid stage or algorithm');
+    if (state.language === 'zh' || state.language === 'en') this.lang = state.language;
+    this.stage = stage;
+    this.algoA = algorithm;
+    const opponent = state.opponent as AnyAlgoId | null;
+    this.algoB = opponent && ALGO_SPECS[opponent]?.stage === stage ? opponent : STAGE_ALGOS[stage][1] ?? STAGE_ALGOS[stage][0];
+    this.arenaMode = Boolean(state.arenaMode);
+    this.seed = Math.max(1, Math.round(Number(state.seed) || 42));
+    this.paramsA = defaultParamsFor(this.algoA);
+    if (state.params && typeof state.params === 'object') {
+      for (const key of Object.keys(this.paramsA)) {
+        const value = Number((state.params as Record<string, unknown>)[key]);
+        if (Number.isFinite(value)) this.paramsA[key] = value;
+      }
+    }
+    this.beginnerMode = Boolean(state.beginnerMode);
+    this.presentationMode = Boolean(state.presentationMode);
+    this.terrainClarity = Boolean(state.terrainClarity);
+    this.highContrast = Boolean(state.highContrast);
+    this.bridgeShortBlocked = Boolean(state.bridgeShortBlocked);
+    this.ga4BeatEnabled = Boolean(state.ga4BeatEnabled);
+    const importedSpeed = Number(state.speed);
+    if (Number.isFinite(importedSpeed)) this.speed = Math.min(4, Math.max(0.25, importedSpeed));
+    if (typeof state.notes === 'string') {
+      this.reportNotes = state.notes;
+      this.persistReportNote();
+    }
+    const problem = String(state.problem ?? '');
+    this.landscapeId = 'rastrigin';
+    this.tspMapId = 'china22';
+    this.gridPresetId = 'u-trap';
+    this.gradSurfaceId = 'ravine';
+    this.customBumps = [];
+    this.cities = generateTspMap('china22', this.seed);
+    this.gridWorld = createGridPreset('u-trap', 38, 24, this.seed);
+    this.gradCustomStart = undefined;
+    if (stage === 'landscape-3d' && LANDSCAPES[problem as LandscapeId]) this.landscapeId = problem as LandscapeId;
+    if (stage === 'tsp-2d' && ['double-bridge', 'china22', 'ring-trap', 'clusters', 'random30'].includes(problem)) {
+      this.tspMapId = problem as TspMapId;
+      if (this.tspMapId !== 'double-bridge') this.cities = generateTspMap(this.tspMapId, this.seed);
+    }
+    if (stage === 'grid-2d' && ['u-trap', 'maze', 'slalom', 'random'].includes(problem)) this.gridPresetId = problem as GridPresetId;
+    if (stage === 'grid-2d') this.gridWorld = createGridPreset(this.gridPresetId, 38, 24, this.seed);
+    if (stage === 'gradient-3d' && GRADIENT_SURFACES[problem as GradientSurfaceId]) this.gradSurfaceId = problem as GradientSurfaceId;
+    if (Array.isArray(state.customBumps)) {
+      this.customBumps = state.customBumps.filter((bump): bump is CustomBump => {
+        if (!bump || typeof bump !== 'object') return false;
+        const item = bump as Record<string, unknown>;
+        return ['x', 'y', 'amplitude', 'sigma'].every((key) => Number.isFinite(Number(item[key])));
+      }).map((bump) => ({
+        x: Number(bump.x),
+        y: Number(bump.y),
+        amplitude: Number(bump.amplitude),
+        sigma: Number(bump.sigma),
+      }));
+    }
+    if (Array.isArray(state.cities) && state.cities.length >= 4) {
+      const importedCities = state.cities.filter((city): city is CityNode => {
+        if (!city || typeof city !== 'object') return false;
+        const item = city as Record<string, unknown>;
+        return Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y));
+      }).map((city) => ({ x: Number(city.x), y: Number(city.y), name: typeof city.name === 'string' ? city.name : undefined }));
+      if (importedCities.length >= 4) this.cities = importedCities;
+    }
+    const grid = state.grid as Record<string, unknown> | null;
+    if (grid && Array.isArray(grid.walls) && Number(grid.cols) > 0 && Number(grid.rows) > 0) {
+      const cols = Math.round(Number(grid.cols));
+      const rows = Math.round(Number(grid.rows));
+      const walls = new Uint8Array(grid.walls.map((value) => Number(value) ? 1 : 0));
+      if (walls.length === cols * rows) {
+        const start = Array.isArray(grid.start) && grid.start.length === 2
+          ? [Math.round(Number(grid.start[0])), Math.round(Number(grid.start[1]))] as [number, number]
+          : this.gridWorld.start;
+        const goal = Array.isArray(grid.goal) && grid.goal.length === 2
+          ? [Math.round(Number(grid.goal[0])), Math.round(Number(grid.goal[1]))] as [number, number]
+          : this.gridWorld.goal;
+        this.gridWorld = { cols, rows, walls, start, goal };
+      }
+    }
+    if (Array.isArray(state.gradientStart) && state.gradientStart.length === 2 && state.gradientStart.every((value) => Number.isFinite(Number(value)))) {
+      this.gradCustomStart = [Number(state.gradientStart[0]), Number(state.gradientStart[1])];
+    }
+    const replaySteps = Math.min(400, Math.max(0, Math.round(Number(state.currentStep) || 0)));
+    this.timelineMax = Math.max(this.timelineMax, replaySteps);
+    this.playing = false;
+    this.applyLanguage();
+    this.syncStageUI();
+    document.querySelectorAll<HTMLButtonElement>('.speed-pill').forEach((button) => {
+      button.classList.toggle('active', Number(button.dataset.speed) === this.speed);
+    });
+    this.resetSolvers();
+    for (let i = 0; i < replaySteps; i++) this.stepOnce(false);
+    this.renderCurrentStage();
+    this.updateHUD();
+    this.updatePlayButton();
+    this.syncSessionButtons();
+    this.syncShareUrl();
   }
 
   private loadHistory(): void {
