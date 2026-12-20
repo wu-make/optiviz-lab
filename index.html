@@ -11,7 +11,7 @@
       content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
     />
     <style>body{background:#0e1517;margin:0}#app:not(.ready){display:none}</style>
-    <script type="module" crossorigin src="./assets/index-CCrZhD9s.js"></script>
+    <script type="module" crossorigin src="./assets/index-DKCHQhVH.js"></script>
   </head>
   <body>
     <div id="app">
@@ -54,6 +54,7 @@
           <button class="btn-mode-utility" id="btn-history" data-i18n="historyButton">历史</button>
           <button class="btn-mode-utility" id="btn-open-lessons" data-i18n="lessonsButton">课程路线</button>
           <button class="btn-mode-utility" id="btn-open-benchmark" data-i18n="benchmarkButton">基准测试</button>
+          <button class="btn-mode-utility" id="btn-toggle-contrast" data-i18n="contrastMode">高对比度</button>
           <button class="btn-mode-utility hidden" id="btn-install-app" data-i18n="installApp">安装应用</button>
           <button class="btn-mode-utility" id="btn-presentation" data-i18n="presentationMode" aria-keyshortcuts="P">演示模式</button>
           <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
@@ -303,6 +304,7 @@
               <button class="dock-btn" id="btn-download-json" data-i18n="downloadJson">下载 JSON</button>
             </div>
           </div>
+          <label class="report-notes-label"><span data-i18n="reportNotesLabel">实验备注</span><textarea id="report-notes" rows="3" data-i18n-placeholder="reportNotesPlaceholder" placeholder="记录你的观察、疑问或课堂结论"></textarea></label>
           <pre class="report-preview" id="report-output"></pre>
         </div>
       </div>
@@ -327,10 +329,11 @@
           </div>
           <div class="benchmark-toolbar">
             <span id="benchmark-status" data-i18n="benchmarkIntro">用 5 个相邻 Seed 重复当前实验，查看稳定性。</span>
-            <button class="dock-btn dock-btn-primary" id="btn-run-benchmark" data-i18n="runBenchmark">运行 5 次</button>
+            <div class="modal-actions"><button class="dock-btn dock-btn-primary" id="btn-run-benchmark" data-i18n="runBenchmark">运行 5 次</button><button class="dock-btn" id="btn-export-benchmark" data-i18n="exportBenchmark">导出 CSV</button></div>
           </div>
           <div id="benchmark-summary" class="benchmark-summary"></div>
           <div class="benchmark-table-wrap"><table class="benchmark-table"><thead><tr><th data-i18n="benchmarkSeed">Seed</th><th data-i18n="benchmarkValue">结果</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
+          <div class="benchmark-history" id="benchmark-history"></div>
         </div>
       </div>
     </div>
