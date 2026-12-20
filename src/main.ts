@@ -75,6 +75,7 @@ interface SavedExperiment {
   label: string;
   url: string;
   savedAt: number;
+  state?: Record<string, unknown>;
 }
 
 interface InstallPromptEvent extends Event {
@@ -1321,10 +1322,7 @@ class OptiVizApp {
     this.ga4BeatEnabled = Boolean(state.ga4BeatEnabled);
     const importedSpeed = Number(state.speed);
     if (Number.isFinite(importedSpeed)) this.speed = Math.min(4, Math.max(0.25, importedSpeed));
-    if (typeof state.notes === 'string') {
-      this.reportNotes = state.notes;
-      this.persistReportNote();
-    }
+    const importedNotes = typeof state.notes === 'string' ? state.notes : '';
     const problem = String(state.problem ?? '');
     this.landscapeId = 'rastrigin';
     this.tspMapId = 'china22';
@@ -1380,6 +1378,8 @@ class OptiVizApp {
     if (Array.isArray(state.gradientStart) && state.gradientStart.length === 2 && state.gradientStart.every((value) => Number.isFinite(Number(value)))) {
       this.gradCustomStart = [Number(state.gradientStart[0]), Number(state.gradientStart[1])];
     }
+    this.reportNotes = importedNotes;
+    this.persistReportNote();
     const replaySteps = Math.min(400, Math.max(0, Math.round(Number(state.currentStep) || 0)));
     this.timelineMax = Math.max(this.timelineMax, replaySteps);
     this.playing = false;
@@ -1403,7 +1403,8 @@ class OptiVizApp {
       const parsed = raw ? JSON.parse(raw) : [];
       if (Array.isArray(parsed)) {
         this.recentExperiments = parsed.filter((item): item is SavedExperiment =>
-          item && typeof item.label === 'string' && typeof item.url === 'string' && Number.isFinite(item.savedAt)
+          item && typeof item.label === 'string' && typeof item.url === 'string' && Number.isFinite(item.savedAt) &&
+          (item.state === undefined || (item.state && typeof item.state === 'object' && !Array.isArray(item.state)))
         ).slice(0, 5);
       }
     } catch {
@@ -1420,9 +1421,11 @@ class OptiVizApp {
   }
 
   private recordCurrentExperiment(): void {
-    const url = this.buildShareUrl();
+    this.loadReportNote();
+    const state = this.buildExperimentState();
+    const url = String(state.replayUrl ?? this.buildShareUrl());
     const label = `${ALGO_SPECS[this.algoA].shortName} · ${this.stageLabel()} · ${TEXT[this.lang].historyStep} ${this.currentIteration()}`;
-    this.recentExperiments = [{ label, url, savedAt: Date.now() }, ...this.recentExperiments.filter((item) => item.url !== url)].slice(0, 5);
+    this.recentExperiments = [{ label, url, savedAt: Date.now(), state }, ...this.recentExperiments.filter((item) => item.url !== url)].slice(0, 5);
     this.persistHistory();
     this.renderHistoryPopover();
   }
@@ -1447,7 +1450,17 @@ class OptiVizApp {
     popover.querySelectorAll<HTMLButtonElement>('[data-history-index]').forEach((button) => {
       button.addEventListener('click', () => {
         const item = this.recentExperiments[Number(button.dataset.historyIndex)];
-        if (item) window.location.href = item.url;
+        if (!item) return;
+        if (item.state) {
+          try {
+            this.applyImportedState(item.state);
+            popover.classList.add('hidden');
+            return;
+          } catch {
+            // Fall back to the share URL for older or damaged snapshots.
+          }
+        }
+        window.location.href = item.url;
       });
     });
   }
