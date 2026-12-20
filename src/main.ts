@@ -82,6 +82,11 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+interface BenchmarkResult {
+  seed: number;
+  value: number;
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -143,6 +148,8 @@ class OptiVizApp {
   private recentExperiments: SavedExperiment[] = [];
   private presentationMode = false;
   private installPrompt: InstallPromptEvent | null = null;
+  private completedLessons = new Set<string>();
+  private benchmarkRunning = false;
 
   // Views
   private view3d: Landscape3DView;
@@ -193,6 +200,7 @@ class OptiVizApp {
     const urlSteps = this.parseUrlQuery();
     this.view3d.setTerrainClarity(this.terrainClarity);
     this.loadHistory();
+    this.loadLessonProgress();
     this.bindUI();
     this.applyLanguage();
     this.syncStageUI();
@@ -376,6 +384,19 @@ class OptiVizApp {
     });
     document.getElementById('lessons-modal')!.addEventListener('click', (event) => {
       if (event.target === event.currentTarget) document.getElementById('lessons-modal')!.classList.add('hidden');
+    });
+    document.getElementById('btn-open-benchmark')!.addEventListener('click', () => {
+      document.getElementById('benchmark-modal')!.classList.remove('hidden');
+      this.renderBenchmarkEmpty();
+    });
+    document.getElementById('btn-close-benchmark')!.addEventListener('click', () => {
+      document.getElementById('benchmark-modal')!.classList.add('hidden');
+    });
+    document.getElementById('benchmark-modal')!.addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) document.getElementById('benchmark-modal')!.classList.add('hidden');
+    });
+    document.getElementById('btn-run-benchmark')!.addEventListener('click', () => {
+      void this.runBenchmark();
     });
     document.getElementById('btn-install-app')!.addEventListener('click', () => {
       void this.installApp();
@@ -791,6 +812,7 @@ class OptiVizApp {
     btnArena.classList.toggle('active', false);
     document.getElementById('section-algo-b')!.classList.toggle('hidden', !this.arenaMode);
     this.renderChartLegend();
+    if (!document.getElementById('lessons-modal')?.classList.contains('hidden')) this.renderLessons();
   }
 
   private applyLanguage(): void {
@@ -1151,13 +1173,137 @@ class OptiVizApp {
         url: `${base}?stage=gradient-3d&algo=adam&surface=ravine&lang=${this.lang}`,
       },
     ];
+    const progress = document.getElementById('lesson-progress');
+    if (progress) progress.textContent = `${this.completedLessons.size} / ${lessons.length}`;
     root.innerHTML = lessons.map((lesson) => `
-      <article class="lesson-card">
+      <article class="lesson-card ${this.completedLessons.has(lesson.index) ? 'completed' : ''}">
         <span class="lesson-index">${lesson.index}</span>
         <div class="lesson-copy"><strong>${lesson.title}</strong><p><b>${TEXT[this.lang].lessonGoal}</b> · ${lesson.goal}</p></div>
-        <a class="lesson-open" href="${lesson.url}">${TEXT[this.lang].lessonOpen}</a>
+        <div class="lesson-actions"><button class="lesson-done" data-lesson-done="${lesson.index}">${this.completedLessons.has(lesson.index) ? '✓ ' : ''}${this.completedLessons.has(lesson.index) ? TEXT[this.lang].lessonDone : TEXT[this.lang].lessonTodo}</button><a class="lesson-open" data-lesson-open="${lesson.index}" href="${lesson.url}">${TEXT[this.lang].lessonOpen}</a></div>
       </article>
     `).join('');
+    root.querySelectorAll<HTMLButtonElement>('[data-lesson-done]').forEach((button) => {
+      button.addEventListener('click', () => {
+        this.toggleLesson(button.dataset.lessonDone ?? '');
+      });
+    });
+    root.querySelectorAll<HTMLAnchorElement>('[data-lesson-open]').forEach((anchor) => {
+      anchor.addEventListener('click', () => {
+        this.completedLessons.add(anchor.dataset.lessonOpen ?? '');
+        this.persistLessonProgress();
+      });
+    });
+  }
+
+  private loadLessonProgress(): void {
+    try {
+      const raw = localStorage.getItem('optiviz.completedLessons.v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) this.completedLessons = new Set(parsed.filter((value): value is string => typeof value === 'string'));
+    } catch {
+      this.completedLessons = new Set();
+    }
+  }
+
+  private persistLessonProgress(): void {
+    try {
+      localStorage.setItem('optiviz.completedLessons.v1', JSON.stringify([...this.completedLessons]));
+    } catch {
+      // Local progress is optional in private browsing.
+    }
+  }
+
+  private toggleLesson(id: string): void {
+    if (this.completedLessons.has(id)) this.completedLessons.delete(id);
+    else this.completedLessons.add(id);
+    this.persistLessonProgress();
+    this.renderLessons();
+  }
+
+  private benchmarkMetricName(): string {
+    if (this.stage === 'landscape-3d') return this.lang === 'zh' ? '60 步后的最优适应度' : 'Best fitness after 60 steps';
+    if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') return this.lang === 'zh' ? '60 步后的短桥蚁流占比' : 'Short-bridge traffic after 60 steps';
+    if (this.stage === 'tsp-2d') return this.lang === 'zh' ? '60 步后的最短路线' : 'Best route after 60 steps';
+    if (this.stage === 'grid-2d') return this.lang === 'zh' ? '找到路径时的路径长度' : 'Path length when found';
+    return this.lang === 'zh' ? '60 步后的损失' : 'Loss after 60 steps';
+  }
+
+  private benchmarkOne(seed: number): number {
+    const steps = 60;
+    if (this.stage === 'landscape-3d') {
+      const optimizer = new ContinuousOptimizer(this.algoA as ContinuousAlgoId, this.landscapeId, this.paramsA, seed, this.customBumps);
+      let snap = optimizer.getSnapshot();
+      for (let i = 0; i < steps; i++) snap = optimizer.step();
+      return snap.bestFitness;
+    }
+    if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') {
+      const sim = new DoubleBridgeSimulation(this.paramsA, seed);
+      if (this.bridgeShortBlocked) sim.toggleShortBridgeBlock();
+      let snap = sim.getSnapshot();
+      for (let i = 0; i < steps; i++) snap = sim.tick(0.35);
+      return snap.shortRatio;
+    }
+    if (this.stage === 'tsp-2d') {
+      const optimizer = new TspOptimizer(this.algoA as TspAlgoId, this.cities, this.paramsA, seed);
+      let snap = optimizer.getSnapshot();
+      for (let i = 0; i < steps; i++) snap = optimizer.step();
+      return snap.bestLength;
+    }
+    if (this.stage === 'grid-2d') {
+      const world: GridWorld = {
+        cols: this.gridWorld.cols,
+        rows: this.gridWorld.rows,
+        walls: new Uint8Array(this.gridWorld.walls),
+        start: [...this.gridWorld.start],
+        goal: [...this.gridWorld.goal],
+      };
+      const pathfinder = new GridPathfinder(this.algoA as GridAlgoId, world, this.paramsA, seed);
+      let snap = pathfinder.getSnapshot();
+      for (let i = 0; i < 120 && !snap.done; i++) snap = pathfinder.step(this.algoA === 'rrt-star' ? 6 : 4);
+      return snap.found ? snap.pathLength : snap.visitedCount;
+    }
+    const engine = new GradientRaceEngine(this.gradSurfaceId, ['sgd', 'momentum', 'rmsprop', 'adam'], this.paramsA, this.gradCustomStart);
+    let snap = engine.getSnapshot();
+    for (let i = 0; i < steps; i++) snap = engine.step();
+    return snap.balls.find((ball) => ball.id === this.algoA)?.loss ?? snap.balls.find((ball) => ball.id === 'adam')?.loss ?? 0;
+  }
+
+  private renderBenchmarkEmpty(): void {
+    const status = document.getElementById('benchmark-status');
+    const rows = document.getElementById('benchmark-rows');
+    const summary = document.getElementById('benchmark-summary');
+    if (status) status.textContent = TEXT[this.lang].benchmarkIntro;
+    if (rows) rows.innerHTML = '';
+    if (summary) summary.innerHTML = '';
+  }
+
+  private async runBenchmark(): Promise<void> {
+    if (this.benchmarkRunning) return;
+    this.benchmarkRunning = true;
+    const button = document.getElementById('btn-run-benchmark') as HTMLButtonElement | null;
+    const status = document.getElementById('benchmark-status');
+    if (button) button.disabled = true;
+    if (status) status.textContent = TEXT[this.lang].benchmarkRunning;
+    const results: BenchmarkResult[] = [];
+    for (let i = 0; i < 5; i++) {
+      const nextSeed = ((this.seed - 1 + i) % 99999) + 1;
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      results.push({ seed: nextSeed, value: this.benchmarkOne(nextSeed) });
+    }
+    const values = results.map((result) => result.value);
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+    const std = Math.sqrt(variance);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const format = (value: number) => value.toFixed(6);
+    const rows = document.getElementById('benchmark-rows');
+    const summary = document.getElementById('benchmark-summary');
+    if (rows) rows.innerHTML = results.map((result) => `<tr><td>${result.seed}</td><td>${format(result.value)}</td></tr>`).join('');
+    if (summary) summary.innerHTML = `<div><span>${TEXT[this.lang].benchmarkMetric}</span><strong>${this.benchmarkMetricName()}</strong></div><div><span>${TEXT[this.lang].benchmarkMean}</span><strong>${format(mean)}</strong></div><div><span>${TEXT[this.lang].benchmarkStd}</span><strong>${format(std)}</strong></div><div><span>${TEXT[this.lang].benchmarkRange}</span><strong>${format(min)} – ${format(max)}</strong></div>`;
+    if (status) status.textContent = `${TEXT[this.lang].benchmarkMetric} · ${this.algoA.toUpperCase()}`;
+    if (button) button.disabled = false;
+    this.benchmarkRunning = false;
   }
 
   private async installApp(): Promise<void> {

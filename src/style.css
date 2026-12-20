@@ -1667,6 +1667,35 @@ body,
   color: #a7f3d0;
 }
 
+.lesson-progress {
+  margin-left: auto;
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.lesson-card.completed {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.lesson-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lesson-done {
+  padding: 6px 8px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 6px;
+  background: transparent;
+  color: #a7f3d0;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .lesson-open {
   padding: 6px 9px;
   border: 1px solid rgba(56, 189, 248, 0.42);
@@ -1679,6 +1708,79 @@ body,
 
 .lesson-open:hover {
   background: rgba(56, 189, 248, 0.14);
+}
+
+.benchmark-card {
+  width: min(760px, 100%);
+}
+
+.benchmark-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.benchmark-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  padding: 12px 16px;
+}
+
+.benchmark-summary div {
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: rgba(7, 11, 20, 0.6);
+}
+
+.benchmark-summary span,
+.benchmark-summary strong {
+  display: block;
+}
+
+.benchmark-summary span {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.benchmark-summary strong {
+  margin-top: 3px;
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.benchmark-table-wrap {
+  padding: 0 16px 16px;
+}
+
+.benchmark-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.benchmark-table th,
+.benchmark-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.benchmark-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.benchmark-table td {
+  color: #dbeafe;
 }
 
 @media (max-width: 1120px) {
@@ -1732,9 +1834,16 @@ body,
   .lesson-card {
     grid-template-columns: 28px 1fr;
   }
-  .lesson-open {
+  .lesson-actions {
     grid-column: 2;
     justify-self: start;
+  }
+  .benchmark-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .benchmark-summary {
+    grid-template-columns: repeat(2, 1fr);
   }
   .presentation-mode .viewport-wrap {
     height: calc(100vh - 80px);
