@@ -328,10 +328,11 @@
           </div>
           <div class="benchmark-toolbar">
             <span id="benchmark-status" data-i18n="benchmarkIntro">用 5 个相邻 Seed 重复当前实验，查看稳定性。</span>
-            <div class="modal-actions"><button class="dock-btn dock-btn-primary" id="btn-run-benchmark" data-i18n="runBenchmark">运行 5 次</button><button class="dock-btn" id="btn-export-benchmark" data-i18n="exportBenchmark">导出 CSV</button></div>
+            <div class="modal-actions"><button class="dock-btn dock-btn-primary" id="btn-run-benchmark" data-i18n="runBenchmark">运行 5 次</button><button class="dock-btn" id="btn-run-stage-benchmark" data-i18n="runStageBenchmark">比较本舞台</button><button class="dock-btn" id="btn-export-benchmark" data-i18n="exportBenchmark">导出 CSV</button></div>
           </div>
           <div id="benchmark-summary" class="benchmark-summary"></div>
           <div class="benchmark-table-wrap"><table class="benchmark-table"><thead><tr><th data-i18n="benchmarkSeed">Seed</th><th data-i18n="benchmarkValue">结果</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
+          <div class="benchmark-comparison-wrap"><table class="benchmark-table"><thead><tr><th data-i18n="benchmarkAlgorithm">算法</th><th data-i18n="benchmarkMean">平均</th><th data-i18n="benchmarkStd">标准差</th></tr></thead><tbody id="benchmark-comparison"></tbody></table></div>
           <div class="benchmark-history" id="benchmark-history"></div>
         </div>
       </div>

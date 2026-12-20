@@ -162,6 +162,7 @@ class OptiVizApp {
   private installPrompt: InstallPromptEvent | null = null;
   private completedLessons = new Set<string>();
   private benchmarkRunning = false;
+  private stageBenchmarkRunning = false;
   private benchmarkRuns: BenchmarkRun[] = [];
   private lastBenchmarkResults: BenchmarkResult[] = [];
   private reportNotes = '';
@@ -421,6 +422,9 @@ class OptiVizApp {
     });
     document.getElementById('btn-run-benchmark')!.addEventListener('click', () => {
       void this.runBenchmark();
+    });
+    document.getElementById('btn-run-stage-benchmark')!.addEventListener('click', () => {
+      void this.runStageBenchmark();
     });
     document.getElementById('btn-export-benchmark')!.addEventListener('click', () => this.downloadBenchmarkCsv());
     document.getElementById('report-notes')!.addEventListener('input', (event) => {
@@ -1282,10 +1286,10 @@ class OptiVizApp {
     return this.lang === 'zh' ? '60 步后的损失' : 'Loss after 60 steps';
   }
 
-  private benchmarkOne(seed: number): number {
+  private benchmarkOne(seed: number, algoId: AnyAlgoId = this.algoA): number {
     const steps = 60;
     if (this.stage === 'landscape-3d') {
-      const optimizer = new ContinuousOptimizer(this.algoA as ContinuousAlgoId, this.landscapeId, this.paramsA, seed, this.customBumps);
+      const optimizer = new ContinuousOptimizer(algoId as ContinuousAlgoId, this.landscapeId, this.paramsA, seed, this.customBumps);
       let snap = optimizer.getSnapshot();
       for (let i = 0; i < steps; i++) snap = optimizer.step();
       return snap.bestFitness;
@@ -1298,7 +1302,7 @@ class OptiVizApp {
       return snap.shortRatio;
     }
     if (this.stage === 'tsp-2d') {
-      const optimizer = new TspOptimizer(this.algoA as TspAlgoId, this.cities, this.paramsA, seed);
+      const optimizer = new TspOptimizer(algoId as TspAlgoId, this.cities, this.paramsA, seed);
       let snap = optimizer.getSnapshot();
       for (let i = 0; i < steps; i++) snap = optimizer.step();
       return snap.bestLength;
@@ -1311,24 +1315,26 @@ class OptiVizApp {
         start: [...this.gridWorld.start],
         goal: [...this.gridWorld.goal],
       };
-      const pathfinder = new GridPathfinder(this.algoA as GridAlgoId, world, this.paramsA, seed);
+      const pathfinder = new GridPathfinder(algoId as GridAlgoId, world, this.paramsA, seed);
       let snap = pathfinder.getSnapshot();
-      for (let i = 0; i < 120 && !snap.done; i++) snap = pathfinder.step(this.algoA === 'rrt-star' ? 6 : 4);
+      for (let i = 0; i < 120 && !snap.done; i++) snap = pathfinder.step(algoId === 'rrt-star' ? 6 : 4);
       return snap.found ? snap.pathLength : snap.visitedCount;
     }
     const engine = new GradientRaceEngine(this.gradSurfaceId, ['sgd', 'momentum', 'rmsprop', 'adam'], this.paramsA, this.gradCustomStart);
     let snap = engine.getSnapshot();
     for (let i = 0; i < steps; i++) snap = engine.step();
-    return snap.balls.find((ball) => ball.id === this.algoA)?.loss ?? snap.balls.find((ball) => ball.id === 'adam')?.loss ?? 0;
+    return snap.balls.find((ball) => ball.id === algoId)?.loss ?? snap.balls.find((ball) => ball.id === 'adam')?.loss ?? 0;
   }
 
   private renderBenchmarkEmpty(): void {
     const status = document.getElementById('benchmark-status');
     const rows = document.getElementById('benchmark-rows');
     const summary = document.getElementById('benchmark-summary');
+    const comparison = document.getElementById('benchmark-comparison');
     if (status) status.textContent = TEXT[this.lang].benchmarkIntro;
     if (rows) rows.innerHTML = '';
     if (summary) summary.innerHTML = '';
+    if (comparison) comparison.innerHTML = '';
     this.renderBenchmarkHistory();
   }
 
@@ -1363,6 +1369,33 @@ class OptiVizApp {
     this.renderBenchmarkHistory();
     if (button) button.disabled = false;
     this.benchmarkRunning = false;
+  }
+
+  private async runStageBenchmark(): Promise<void> {
+    if (this.stageBenchmarkRunning || this.benchmarkRunning) return;
+    this.stageBenchmarkRunning = true;
+    const button = document.getElementById('btn-run-stage-benchmark') as HTMLButtonElement | null;
+    const status = document.getElementById('benchmark-status');
+    const comparison = document.getElementById('benchmark-comparison');
+    if (button) button.disabled = true;
+    if (status) status.textContent = TEXT[this.lang].stageBenchmarkRunning;
+    if (comparison) comparison.innerHTML = '';
+    const rows: Array<{ algo: AnyAlgoId; mean: number; std: number }> = [];
+    const seeds = [0, 1, 2].map((offset) => ((this.seed - 1 + offset) % 99999) + 1);
+    for (const algoId of STAGE_ALGOS[this.stage]) {
+      const values: number[] = [];
+      for (const seed of seeds) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        values.push(this.benchmarkOne(seed, algoId));
+      }
+      const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+      const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+      rows.push({ algo: algoId, mean, std: Math.sqrt(variance) });
+    }
+    if (comparison) comparison.innerHTML = rows.map((row) => `<tr><td>${ALGO_SPECS[row.algo].shortName}</td><td>${row.mean.toFixed(6)}</td><td>${row.std.toFixed(6)}</td></tr>`).join('');
+    if (status) status.textContent = `${TEXT[this.lang].benchmarkAlgorithm} · ${this.stageLabel()}`;
+    if (button) button.disabled = false;
+    this.stageBenchmarkRunning = false;
   }
 
   private renderBenchmarkHistory(): void {

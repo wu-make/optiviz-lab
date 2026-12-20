@@ -1777,6 +1777,11 @@ body,
   padding: 0 16px 16px;
 }
 
+.benchmark-comparison-wrap {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .benchmark-table {
   width: 100%;
   border-collapse: collapse;
