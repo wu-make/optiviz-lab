@@ -49,6 +49,7 @@
           <button class="btn-mode-utility" id="btn-share-experiment" data-i18n="shareExperiment">复制实验链接</button>
           <button class="btn-mode-utility" id="btn-open-report" data-i18n="reportButton">实验报告</button>
           <button class="btn-mode-utility" id="btn-history" data-i18n="historyButton">历史</button>
+          <button class="btn-mode-utility" id="btn-presentation" data-i18n="presentationMode" aria-keyshortcuts="P">演示模式</button>
           <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
           <button class="btn-lang" id="btn-lang" title="Switch Language" aria-keyshortcuts="L">EN</button>
           <a
@@ -176,6 +177,10 @@
             <button class="dock-btn dock-btn-rec" id="btn-record-video" data-i18n="recordBtn">🎥 录屏 5s</button>
           </div>
           <div id="keyboard-help" class="keyboard-help hidden"></div>
+          <div id="presentation-exit" class="presentation-exit hidden">
+            <span data-i18n="presentationHint">演示模式</span>
+            <button id="btn-exit-presentation" data-i18n="exitPresentation">退出演示</button>
+          </div>
         </section>
 
         <!-- Right Principle & Metrics Panel -->
@@ -289,6 +294,7 @@
             <div class="modal-actions">
               <button class="dock-btn dock-btn-primary" id="btn-copy-report" data-i18n="copyReport">复制报告</button>
               <button class="dock-btn" id="btn-download-report" data-i18n="downloadReport">下载 Markdown</button>
+              <button class="dock-btn" id="btn-download-json" data-i18n="downloadJson">下载 JSON</button>
             </div>
           </div>
           <pre class="report-preview" id="report-output"></pre>

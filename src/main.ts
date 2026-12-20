@@ -136,6 +136,7 @@ class OptiVizApp {
   private terrainClarity = false;
   private timelineMax = 120;
   private recentExperiments: SavedExperiment[] = [];
+  private presentationMode = false;
 
   // Views
   private view3d: Landscape3DView;
@@ -235,6 +236,7 @@ class OptiVizApp {
     if (q.get('paused') === '1') this.playing = false;
     if (q.get('beginner') === '1') this.beginnerMode = true;
     if (q.get('clarity') === '1') this.terrainClarity = true;
+    if (q.get('present') === '1') this.presentationMode = true;
     if (q.get('bridge') === '1') this.bridgeShortBlocked = true;
 
     const seedParam = Number(q.get('seed'));
@@ -340,6 +342,18 @@ class OptiVizApp {
       void this.copyReport();
     });
     document.getElementById('btn-download-report')!.addEventListener('click', () => this.downloadReport());
+    document.getElementById('btn-download-json')!.addEventListener('click', () => this.downloadJson());
+
+    document.getElementById('btn-presentation')!.addEventListener('click', () => {
+      this.presentationMode = !this.presentationMode;
+      this.syncPresentationMode();
+      this.syncShareUrl();
+    });
+    document.getElementById('btn-exit-presentation')!.addEventListener('click', () => {
+      this.presentationMode = false;
+      this.syncPresentationMode();
+      this.syncShareUrl();
+    });
 
     document.getElementById('btn-history')!.addEventListener('click', () => {
       const popover = document.getElementById('history-popover')!;
@@ -349,7 +363,8 @@ class OptiVizApp {
 
     window.addEventListener('keydown', (event) => {
       const target = event.target as HTMLElement | null;
-      if (target && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(target.tagName)) return;
+      if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+      if (target?.tagName === 'BUTTON' && event.key === ' ') return;
       if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
         event.preventDefault();
         const help = document.getElementById('keyboard-help')!;
@@ -386,6 +401,11 @@ class OptiVizApp {
         this.updateHUD();
         this.updatePlayButton();
         this.renderShortcutHelp();
+        this.syncShareUrl();
+      } else if (event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        this.presentationMode = !this.presentationMode;
+        this.syncPresentationMode();
         this.syncShareUrl();
       }
     });
@@ -719,6 +739,7 @@ class OptiVizApp {
     this.renderFailurePresets();
     this.renderPrincipleCard();
     this.syncBeginnerMode();
+    this.syncPresentationMode();
     if (this.stage === 'landscape-3d') {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
     } else if (this.stage === 'gradient-3d') {
@@ -761,6 +782,17 @@ class OptiVizApp {
     btn.classList.toggle('active-toggle', this.beginnerMode);
     btn.textContent = this.beginnerMode ? TEXT[this.lang].exitBeginnerMode : TEXT[this.lang].beginnerMode;
     this.renderBeginnerGuide();
+  }
+
+  private syncPresentationMode(): void {
+    const app = document.getElementById('app');
+    const button = document.getElementById('btn-presentation') as HTMLButtonElement | null;
+    const exit = document.getElementById('presentation-exit');
+    if (!app || !button || !exit) return;
+    app.classList.toggle('presentation-mode', this.presentationMode);
+    button.classList.toggle('active-toggle', this.presentationMode);
+    button.textContent = this.presentationMode ? TEXT[this.lang].exitPresentation : TEXT[this.lang].presentationMode;
+    exit.classList.toggle('hidden', !this.presentationMode);
   }
 
   private renderBeginnerGuide(): void {
@@ -949,6 +981,56 @@ class OptiVizApp {
     URL.revokeObjectURL(url);
   }
 
+  private buildExperimentState(): Record<string, unknown> {
+    const problem = this.stage === 'landscape-3d'
+      ? this.landscapeId
+      : this.stage === 'tsp-2d'
+        ? this.tspMapId
+        : this.stage === 'grid-2d'
+          ? this.gridPresetId
+          : this.gradSurfaceId;
+    return {
+      schema: 'optiviz-lab-experiment-v1',
+      generatedAt: new Date().toISOString(),
+      stage: this.stage,
+      stageLabel: this.stageLabel(),
+      algorithm: this.algoA,
+      algorithmLabel: ALGO_SPECS[this.algoA].name[this.lang],
+      opponent: this.arenaMode ? this.algoB : null,
+      arenaMode: this.arenaMode,
+      problem,
+      seed: this.seed,
+      language: this.lang,
+      currentStep: this.currentIteration(),
+      params: { ...this.paramsA },
+      customBumps: this.customBumps.map((bump) => ({ ...bump })),
+      cities: this.cities.map((city) => ({ ...city })),
+      grid: this.stage === 'grid-2d'
+        ? { cols: this.gridWorld.cols, rows: this.gridWorld.rows, walls: Array.from(this.gridWorld.walls), start: this.gridWorld.start, goal: this.gridWorld.goal }
+        : null,
+      gradientStart: this.gradCustomStart ?? null,
+      terrainClarity: this.terrainClarity,
+      beginnerMode: this.beginnerMode,
+      presentationMode: this.presentationMode,
+      metrics: this.reportMetrics(),
+      formula: ALGO_SPECS[this.algoA].formulaLatex,
+      currentOperation: document.getElementById('formula-operation')?.textContent ?? '',
+      narration: this.currentNarration(),
+      replayUrl: this.buildShareUrl(),
+    };
+  }
+
+  private downloadJson(): void {
+    const json = JSON.stringify(this.buildExperimentState(), null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `optiviz_${this.stage}_${this.algoA}_step${this.currentIteration()}_seed${this.seed}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   private loadHistory(): void {
     try {
       const raw = localStorage.getItem('optiviz.recentExperiments.v1');
@@ -1020,6 +1102,7 @@ class OptiVizApp {
     if (!this.playing) q.set('paused', '1');
     if (this.beginnerMode) q.set('beginner', '1');
     if (this.terrainClarity) q.set('clarity', '1');
+    if (this.presentationMode) q.set('present', '1');
     if (this.ga4BeatEnabled) q.set('ga4beat', '1');
 
     if (this.stage === 'landscape-3d') {
