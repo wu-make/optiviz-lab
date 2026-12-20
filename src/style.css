@@ -1081,6 +1081,13 @@ body,
   margin-bottom: 8px;
 }
 
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.history-tool,
 .history-clear {
   border: 0;
   background: transparent;
@@ -1088,11 +1095,78 @@ body,
   font: inherit;
   font-size: 10px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.history-save,
+.history-tool:hover,
+.history-clear:hover {
+  color: var(--cyan);
+}
+
+.history-save-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.history-name-input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: #070b14;
+  color: #dbeafe;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.history-name-input:focus {
+  outline: 1px solid var(--cyan);
+  border-color: var(--cyan);
+}
+
+.history-save {
+  flex: 0 0 auto;
+  width: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: #070b14;
+  color: #dbeafe;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.history-save {
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.history-save:hover {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.history-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  gap: 5px;
+}
+
 .history-item {
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   background: #070b14;
@@ -1104,25 +1178,37 @@ body,
   cursor: pointer;
 }
 
-.history-save {
-  color: #a7f3d0;
-  border-color: rgba(16, 185, 129, 0.32);
-  margin-bottom: 7px;
-  text-align: center;
+.history-item strong,
+.history-item span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 220px;
-  overflow-y: auto;
+.history-item span {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 10px;
 }
 
-.history-item:hover,
-.history-save:hover {
+.history-item:hover {
   border-color: var(--cyan);
   background: rgba(56, 189, 248, 0.12);
+}
+
+.history-delete {
+  border: 1px solid rgba(248, 113, 113, 0.24);
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.12);
+  color: #fca5a5;
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-delete:hover {
+  border-color: #f87171;
+  background: rgba(248, 113, 113, 0.16);
 }
 
 .history-empty {

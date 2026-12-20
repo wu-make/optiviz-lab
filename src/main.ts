@@ -75,12 +75,23 @@ interface SavedExperiment {
   label: string;
   url: string;
   savedAt: number;
+  name?: string;
   state?: Record<string, unknown>;
 }
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[character] ?? character));
 }
 
 interface BenchmarkResult {
@@ -426,6 +437,18 @@ class OptiVizApp {
       const popover = document.getElementById('history-popover')!;
       popover.classList.toggle('hidden');
       this.renderHistoryPopover();
+    });
+    document.getElementById('import-history-input')!.addEventListener('change', (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      void file.text().then((text) => {
+        try {
+          this.importHistory(JSON.parse(text));
+        } catch {
+          window.alert(TEXT[this.lang].historyImportError);
+        }
+        (event.target as HTMLInputElement).value = '';
+      });
     });
 
     document.getElementById('btn-open-lessons')!.addEventListener('click', () => {
@@ -1397,16 +1420,28 @@ class OptiVizApp {
     this.syncShareUrl();
   }
 
+  private normalizeHistory(raw: unknown): SavedExperiment[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item): item is Record<string, unknown> => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+      const candidate = item as Record<string, unknown>;
+      return typeof candidate.label === 'string' && typeof candidate.url === 'string' && Number.isFinite(Number(candidate.savedAt)) &&
+        (candidate.state === undefined || Boolean(candidate.state && typeof candidate.state === 'object' && !Array.isArray(candidate.state)));
+    }).map((item) => ({
+      label: String(item.label).slice(0, 180),
+      url: String(item.url),
+      savedAt: Number(item.savedAt),
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : undefined,
+      state: item.state && typeof item.state === 'object' && !Array.isArray(item.state)
+        ? item.state as Record<string, unknown>
+        : undefined,
+    })).slice(0, 5);
+  }
+
   private loadHistory(): void {
     try {
       const raw = localStorage.getItem('optiviz.recentExperiments.v1');
-      const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        this.recentExperiments = parsed.filter((item): item is SavedExperiment =>
-          item && typeof item.label === 'string' && typeof item.url === 'string' && Number.isFinite(item.savedAt) &&
-          (item.state === undefined || (item.state && typeof item.state === 'object' && !Array.isArray(item.state)))
-        ).slice(0, 5);
-      }
+      this.recentExperiments = this.normalizeHistory(raw ? JSON.parse(raw) : []);
     } catch {
       this.recentExperiments = [];
     }
@@ -1420,12 +1455,43 @@ class OptiVizApp {
     }
   }
 
-  private recordCurrentExperiment(): void {
+  private recordCurrentExperiment(name = ''): void {
     this.loadReportNote();
     const state = this.buildExperimentState();
     const url = String(state.replayUrl ?? this.buildShareUrl());
     const label = `${ALGO_SPECS[this.algoA].shortName} · ${this.stageLabel()} · ${TEXT[this.lang].historyStep} ${this.currentIteration()}`;
-    this.recentExperiments = [{ label, url, savedAt: Date.now(), state }, ...this.recentExperiments.filter((item) => item.url !== url)].slice(0, 5);
+    const previous = this.recentExperiments.find((item) => item.url === url);
+    const customName = name.trim().slice(0, 80) || previous?.name;
+    this.recentExperiments = [{ label, url, savedAt: Date.now(), name: customName, state }, ...this.recentExperiments.filter((item) => item.url !== url)].slice(0, 5);
+    this.persistHistory();
+    this.renderHistoryPopover();
+  }
+
+  private exportHistory(): void {
+    const archive = JSON.stringify({ schema: 'optiviz-lab-history-v1', generatedAt: new Date().toISOString(), experiments: this.recentExperiments }, null, 2);
+    const blob = new Blob([archive], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `optiviz_history_${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private importHistory(raw: unknown): void {
+    const archive = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+    const source = archive?.schema === 'optiviz-lab-history-v1' ? archive.experiments : raw;
+    const imported = this.normalizeHistory(source);
+    if (!imported.length) throw new Error('invalid history archive');
+    const merged: SavedExperiment[] = [];
+    const seen = new Set<string>();
+    for (const item of [...imported, ...this.recentExperiments]) {
+      if (seen.has(item.url)) continue;
+      seen.add(item.url);
+      merged.push(item);
+      if (merged.length === 5) break;
+    }
+    this.recentExperiments = merged;
     this.persistHistory();
     this.renderHistoryPopover();
   }
@@ -1434,18 +1500,41 @@ class OptiVizApp {
     const popover = document.getElementById('history-popover');
     if (!popover || popover.classList.contains('hidden')) return;
     const rows = this.recentExperiments.length
-      ? this.recentExperiments.map((item, index) => `<button class="history-item" data-history-index="${index}">${item.label}</button>`).join('')
+      ? this.recentExperiments.map((item, index) => `
+          <div class="history-item-row">
+            <button class="history-item" data-history-index="${index}">
+              ${item.name ? `<strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.label)}</span>` : escapeHtml(item.label)}
+            </button>
+            <button class="history-delete" data-history-delete="${index}" aria-label="${escapeHtml(TEXT[this.lang].historyDelete)}">×</button>
+          </div>
+        `).join('')
       : `<div class="history-empty">${TEXT[this.lang].historyEmpty}</div>`;
     popover.innerHTML = `
-      <div class="history-head"><strong>${TEXT[this.lang].historyTitle}</strong><button class="history-clear" id="btn-clear-history">${TEXT[this.lang].clearHistory}</button></div>
-      <button class="history-save" id="btn-save-history">＋ ${TEXT[this.lang].saveHistory}</button>
+      <div class="history-head"><strong>${TEXT[this.lang].historyTitle}</strong><div class="history-tools"><button class="history-tool" id="btn-export-history">${TEXT[this.lang].historyExport}</button><button class="history-tool" id="btn-import-history">${TEXT[this.lang].historyImport}</button><button class="history-clear" id="btn-clear-history">${TEXT[this.lang].clearHistory}</button></div></div>
+      <div class="history-save-row"><input id="history-name-input" class="history-name-input" maxlength="80" placeholder="${escapeHtml(TEXT[this.lang].historyNamePlaceholder)}" /><button class="history-save" id="btn-save-history">＋ ${TEXT[this.lang].saveHistory}</button></div>
       <div class="history-list">${rows}</div>
     `;
-    document.getElementById('btn-save-history')?.addEventListener('click', () => this.recordCurrentExperiment());
+    document.getElementById('btn-save-history')?.addEventListener('click', () => {
+      const input = document.getElementById('history-name-input') as HTMLInputElement | null;
+      this.recordCurrentExperiment(input?.value ?? '');
+    });
+    document.getElementById('btn-export-history')?.addEventListener('click', () => this.exportHistory());
+    document.getElementById('btn-import-history')?.addEventListener('click', () => {
+      (document.getElementById('import-history-input') as HTMLInputElement).click();
+    });
     document.getElementById('btn-clear-history')?.addEventListener('click', () => {
       this.recentExperiments = [];
       this.persistHistory();
       this.renderHistoryPopover();
+    });
+    popover.querySelectorAll<HTMLButtonElement>('[data-history-delete]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const index = Number(button.dataset.historyDelete);
+        if (!Number.isInteger(index) || !this.recentExperiments[index]) return;
+        this.recentExperiments.splice(index, 1);
+        this.persistHistory();
+        this.renderHistoryPopover();
+      });
     });
     popover.querySelectorAll<HTMLButtonElement>('[data-history-index]').forEach((button) => {
       button.addEventListener('click', () => {
