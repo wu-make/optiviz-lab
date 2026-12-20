@@ -11,7 +11,7 @@
       content="Zero-install browser-based interactive visual lab for 13+ mainstream optimization and pathfinding algorithms: PSO, GA, SA, AFSA, DE, GWO, WOA, ABC, ACO, Tabu Search, A*, Dijkstra, GBFS, and RRT* with Arena PK, KaTeX math, failure presets, and runnable Python/MATLAB export."
     />
     <style>body{background:#0e1517;margin:0}#app:not(.ready){display:none}</style>
-    <script type="module" crossorigin src="./assets/index-C4Zgmnl6.js"></script>
+    <script type="module" crossorigin src="./assets/index-jMUZZ8EE.js"></script>
   </head>
   <body>
     <div id="app">
@@ -55,6 +55,9 @@
           <button class="btn-mode-utility" id="btn-open-lessons" data-i18n="lessonsButton">课程路线</button>
           <button class="btn-mode-utility" id="btn-open-benchmark" data-i18n="benchmarkButton">基准测试</button>
           <button class="btn-mode-utility" id="btn-toggle-contrast" data-i18n="contrastMode">高对比度</button>
+          <button class="btn-mode-utility" id="btn-save-session" data-i18n="saveSession">保存会话</button>
+          <button class="btn-mode-utility hidden" id="btn-restore-session" data-i18n="restoreSession">恢复会话</button>
+          <button class="btn-mode-utility" id="btn-import-json" data-i18n="importJson">导入 JSON</button>
           <button class="btn-mode-utility hidden" id="btn-install-app" data-i18n="installApp">安装应用</button>
           <button class="btn-mode-utility" id="btn-presentation" data-i18n="presentationMode" aria-keyshortcuts="P">演示模式</button>
           <button class="btn-mode-utility btn-shortcuts" id="btn-shortcuts" data-i18n="shortcutsButton" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
@@ -324,6 +327,7 @@
           <div id="lesson-list" class="lesson-list"></div>
         </div>
       </div>
+      <input id="import-json-input" type="file" accept="application/json,.json" hidden />
 
       <div class="modal-backdrop hidden" id="benchmark-modal">
         <div class="modal-card benchmark-card">
