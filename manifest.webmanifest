@@ -1,0 +1,11 @@
+{
+  "name": "OptiViz-Lab",
+  "short_name": "OptiViz",
+  "description": "Interactive natural simulation and optimization algorithm lab",
+  "start_url": "./?lab=ants",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#0c1220",
+  "lang": "zh-CN"
+}
