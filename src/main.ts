@@ -178,6 +178,7 @@ class OptiVizApp {
   private lastFrameTime = performance.now();
   private codeLang: CodeTargetLang = 'python';
   private recorder = new CanvasVideoRecorder();
+  private playingBeforeRecording = false;
   private noteFontScale = 1;
   private beginnerMode = false;
   private terrainClarity = false;
@@ -391,8 +392,10 @@ class OptiVizApp {
     const timeline = document.getElementById('timeline-range') as HTMLInputElement;
     timeline.max = String(this.timelineMax);
     timeline.addEventListener('input', () => {
-      this.seekTimeline(Number(timeline.value));
+      const output = document.getElementById('timeline-readout');
+      if (output) output.textContent = `${Math.round(Number(timeline.value))} / ${this.timelineMax}`;
     });
+    timeline.addEventListener('change', () => this.seekTimeline(Number(timeline.value)));
 
     document.getElementById('btn-shortcuts')!.addEventListener('click', () => {
       const help = document.getElementById('keyboard-help')!;
@@ -708,6 +711,7 @@ class OptiVizApp {
           : this.stage === 'tsp-2d'
             ? this.viewTsp.canvas
             : this.viewGrid.canvas;
+      this.playingBeforeRecording = this.playing;
       this.playing = true;
       this.updatePlayButton();
       const ok = this.recorder.start(
@@ -721,9 +725,14 @@ class OptiVizApp {
         () => {
           recBtn.classList.remove('recording');
           recBtn.textContent = TEXT[this.lang].recordBtn;
+          this.playing = this.playingBeforeRecording;
+          this.updatePlayButton();
+          this.syncShareUrl();
         }
       );
       if (!ok) {
+        this.playing = this.playingBeforeRecording;
+        this.updatePlayButton();
         recBtn.textContent = 'WebM N/A';
         setTimeout(() => (recBtn.textContent = TEXT[this.lang].recordBtn), 1600);
       }
@@ -789,6 +798,12 @@ class OptiVizApp {
       this.stepOnce(true);
       this.syncShareUrl();
     });
+
+    document.getElementById('btn-seek-back-50')!.addEventListener('click', () => this.seekBy(-50));
+    document.getElementById('btn-seek-back-10')!.addEventListener('click', () => this.seekBy(-10));
+    document.getElementById('btn-seek-forward-10')!.addEventListener('click', () => this.seekBy(10));
+    document.getElementById('btn-seek-forward-50')!.addEventListener('click', () => this.seekBy(50));
+    document.getElementById('btn-seek-latest')!.addEventListener('click', () => this.seekLatest());
 
     document.getElementById('btn-reset')!.addEventListener('click', () => {
       this.resetSolvers();
@@ -1087,8 +1102,10 @@ class OptiVizApp {
     const input = document.getElementById('timeline-range') as HTMLInputElement | null;
     const output = document.getElementById('timeline-readout');
     if (!input || !output) return;
+    const iteration = this.currentIteration();
+    if (iteration > this.timelineMax) this.timelineMax = Math.min(400, iteration);
     input.max = String(this.timelineMax);
-    const current = Math.min(this.timelineMax, this.currentIteration());
+    const current = Math.min(this.timelineMax, iteration);
     input.value = String(current);
     output.textContent = `${current} / ${this.timelineMax}`;
   }
@@ -1098,11 +1115,24 @@ class OptiVizApp {
     this.playing = false;
     this.updatePlayButton();
     this.resetSolvers();
-    for (let i = 0; i < stepTarget; i++) this.stepOnce(false);
+    for (let i = 0; i < stepTarget; i++) this.stepOnce(false, false);
     this.renderCurrentStage();
     this.updateHUD();
     this.syncTimelineUI();
     this.syncShareUrl();
+  }
+
+  private seekBy(delta: number): void {
+    const current = Math.min(this.timelineMax, this.currentIteration());
+    const target = Math.max(0, Math.min(400, current + delta));
+    if (target > this.timelineMax) this.timelineMax = target;
+    this.seekTimeline(target);
+  }
+
+  private seekLatest(): void {
+    const latest = Math.min(400, this.currentIteration());
+    this.timelineMax = Math.max(this.timelineMax, latest);
+    this.seekTimeline(latest);
   }
 
   private renderShortcutHelp(): void {
@@ -1344,7 +1374,7 @@ class OptiVizApp {
     this.bridgeShortBlocked = Boolean(state.bridgeShortBlocked);
     this.ga4BeatEnabled = Boolean(state.ga4BeatEnabled);
     const importedSpeed = Number(state.speed);
-    if (Number.isFinite(importedSpeed)) this.speed = Math.min(4, Math.max(0.25, importedSpeed));
+    if (Number.isFinite(importedSpeed)) this.speed = Math.min(16, Math.max(0.25, importedSpeed));
     const importedNotes = typeof state.notes === 'string' ? state.notes : '';
     const problem = String(state.problem ?? '');
     this.landscapeId = 'rastrigin';
@@ -1412,10 +1442,11 @@ class OptiVizApp {
       button.classList.toggle('active', Number(button.dataset.speed) === this.speed);
     });
     this.resetSolvers();
-    for (let i = 0; i < replaySteps; i++) this.stepOnce(false);
+    for (let i = 0; i < replaySteps; i++) this.stepOnce(false, false);
     this.renderCurrentStage();
     this.updateHUD();
     this.updatePlayButton();
+    this.syncTimelineUI();
     this.syncSessionButtons();
     this.syncShareUrl();
   }
@@ -2480,7 +2511,7 @@ class OptiVizApp {
     this.syncShareUrl();
   }
 
-  private stepOnce(render = true): void {
+  private stepOnce(render = true, syncTimeline = true): void {
     if (this.stage === 'landscape-3d' && this.contA) {
       // GA 4-Beat Story Mode: step through Evaluate -> Selection -> Crossover -> Mutation before advancing generation!
       if (this.algoA === 'ga' && this.ga4BeatEnabled && render) {
@@ -2544,7 +2575,7 @@ class OptiVizApp {
       this.renderCurrentStage();
       this.updateHUD();
     }
-    this.syncTimelineUI();
+    if (syncTimeline) this.syncTimelineUI();
   }
 
   private renderCurrentStage(): void {

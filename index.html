@@ -179,11 +179,20 @@
               <button class="speed-pill active" data-speed="1">1x</button>
               <button class="speed-pill" data-speed="2">2x</button>
               <button class="speed-pill" data-speed="4">4x</button>
+              <button class="speed-pill" data-speed="8">8x</button>
+              <button class="speed-pill" data-speed="16">16x</button>
             </div>
             <div class="timeline-control">
               <span class="speed-caption" data-i18n="timelineLabel">回放步骤</span>
               <input id="timeline-range" type="range" min="0" max="120" value="0" step="1" aria-label="回放步骤" />
               <output id="timeline-readout">0 / 120</output>
+            </div>
+            <div class="timeline-jump-group">
+              <button class="timeline-jump-btn" id="btn-seek-back-50" data-i18n="seekBack50">−50</button>
+              <button class="timeline-jump-btn" id="btn-seek-back-10" data-i18n="seekBack10">−10</button>
+              <button class="timeline-jump-btn" id="btn-seek-forward-10" data-i18n="seekForward10">+10</button>
+              <button class="timeline-jump-btn" id="btn-seek-forward-50" data-i18n="seekForward50">+50</button>
+              <button class="timeline-jump-btn timeline-jump-latest" id="btn-seek-latest" data-i18n="seekLatest">最新</button>
             </div>
             <div class="dock-divider"></div>
             <button class="dock-btn hidden" id="btn-ga-4beat" data-i18n="ga4BeatBtn">🎬 四拍分幕教学</button>

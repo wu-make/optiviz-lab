@@ -996,6 +996,35 @@ body,
   cursor: pointer;
 }
 
+.timeline-jump-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.timeline-jump-btn {
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.7);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 4px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.timeline-jump-btn:hover {
+  border-color: var(--emerald);
+  color: var(--emerald);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.timeline-jump-latest {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
 #timeline-readout {
   min-width: 48px;
   color: #a7f3d0;
@@ -1994,6 +2023,10 @@ body,
     flex-basis: 100%;
     justify-content: center;
     padding-top: 3px;
+  }
+  .timeline-jump-group {
+    flex-basis: 100%;
+    justify-content: center;
   }
   .history-popover {
     top: 90px;
