@@ -99,6 +99,12 @@ interface BenchmarkRun {
   createdAt: number;
 }
 
+interface SweepResult {
+  value: number;
+  mean: number;
+  std: number;
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -163,6 +169,8 @@ class OptiVizApp {
   private completedLessons = new Set<string>();
   private benchmarkRunning = false;
   private stageBenchmarkRunning = false;
+  private sweepRunning = false;
+  private lastSweepResults: SweepResult[] = [];
   private benchmarkRuns: BenchmarkRun[] = [];
   private lastBenchmarkResults: BenchmarkResult[] = [];
   private reportNotes = '';
@@ -412,6 +420,7 @@ class OptiVizApp {
     });
     document.getElementById('btn-open-benchmark')!.addEventListener('click', () => {
       document.getElementById('benchmark-modal')!.classList.remove('hidden');
+      this.renderSweepControls();
       this.renderBenchmarkEmpty();
     });
     document.getElementById('btn-close-benchmark')!.addEventListener('click', () => {
@@ -426,6 +435,10 @@ class OptiVizApp {
     document.getElementById('btn-run-stage-benchmark')!.addEventListener('click', () => {
       void this.runStageBenchmark();
     });
+    document.getElementById('btn-run-sweep')!.addEventListener('click', () => {
+      void this.runParameterSweep();
+    });
+    document.getElementById('btn-export-sweep')!.addEventListener('click', () => this.downloadSweepCsv());
     document.getElementById('btn-export-benchmark')!.addEventListener('click', () => this.downloadBenchmarkCsv());
     document.getElementById('report-notes')!.addEventListener('input', (event) => {
       this.reportNotes = (event.target as HTMLTextAreaElement).value;
@@ -1286,23 +1299,23 @@ class OptiVizApp {
     return this.lang === 'zh' ? '60 步后的损失' : 'Loss after 60 steps';
   }
 
-  private benchmarkOne(seed: number, algoId: AnyAlgoId = this.algoA): number {
+  private benchmarkOne(seed: number, algoId: AnyAlgoId = this.algoA, paramsOverride: Record<string, number> = this.paramsA): number {
     const steps = 60;
     if (this.stage === 'landscape-3d') {
-      const optimizer = new ContinuousOptimizer(algoId as ContinuousAlgoId, this.landscapeId, this.paramsA, seed, this.customBumps);
+      const optimizer = new ContinuousOptimizer(algoId as ContinuousAlgoId, this.landscapeId, paramsOverride, seed, this.customBumps);
       let snap = optimizer.getSnapshot();
       for (let i = 0; i < steps; i++) snap = optimizer.step();
       return snap.bestFitness;
     }
     if (this.stage === 'tsp-2d' && this.tspMapId === 'double-bridge') {
-      const sim = new DoubleBridgeSimulation(this.paramsA, seed);
+      const sim = new DoubleBridgeSimulation(paramsOverride, seed);
       if (this.bridgeShortBlocked) sim.toggleShortBridgeBlock();
       let snap = sim.getSnapshot();
       for (let i = 0; i < steps; i++) snap = sim.tick(0.35);
       return snap.shortRatio;
     }
     if (this.stage === 'tsp-2d') {
-      const optimizer = new TspOptimizer(algoId as TspAlgoId, this.cities, this.paramsA, seed);
+      const optimizer = new TspOptimizer(algoId as TspAlgoId, this.cities, paramsOverride, seed);
       let snap = optimizer.getSnapshot();
       for (let i = 0; i < steps; i++) snap = optimizer.step();
       return snap.bestLength;
@@ -1315,12 +1328,12 @@ class OptiVizApp {
         start: [...this.gridWorld.start],
         goal: [...this.gridWorld.goal],
       };
-      const pathfinder = new GridPathfinder(algoId as GridAlgoId, world, this.paramsA, seed);
+      const pathfinder = new GridPathfinder(algoId as GridAlgoId, world, paramsOverride, seed);
       let snap = pathfinder.getSnapshot();
       for (let i = 0; i < 120 && !snap.done; i++) snap = pathfinder.step(algoId === 'rrt-star' ? 6 : 4);
       return snap.found ? snap.pathLength : snap.visitedCount;
     }
-    const engine = new GradientRaceEngine(this.gradSurfaceId, ['sgd', 'momentum', 'rmsprop', 'adam'], this.paramsA, this.gradCustomStart);
+    const engine = new GradientRaceEngine(this.gradSurfaceId, ['sgd', 'momentum', 'rmsprop', 'adam'], paramsOverride, this.gradCustomStart);
     let snap = engine.getSnapshot();
     for (let i = 0; i < steps; i++) snap = engine.step();
     return snap.balls.find((ball) => ball.id === algoId)?.loss ?? snap.balls.find((ball) => ball.id === 'adam')?.loss ?? 0;
@@ -1331,11 +1344,69 @@ class OptiVizApp {
     const rows = document.getElementById('benchmark-rows');
     const summary = document.getElementById('benchmark-summary');
     const comparison = document.getElementById('benchmark-comparison');
+    const sweep = document.getElementById('sweep-rows');
     if (status) status.textContent = TEXT[this.lang].benchmarkIntro;
     if (rows) rows.innerHTML = '';
     if (summary) summary.innerHTML = '';
     if (comparison) comparison.innerHTML = '';
+    if (sweep) sweep.innerHTML = '';
     this.renderBenchmarkHistory();
+  }
+
+  private renderSweepControls(): void {
+    const select = document.getElementById('sweep-param-select') as HTMLSelectElement | null;
+    if (!select) return;
+    select.innerHTML = ALGO_SPECS[this.algoA].params.map((param) => `<option value="${param.key}">${param.label[this.lang]}</option>`).join('');
+  }
+
+  private async runParameterSweep(): Promise<void> {
+    if (this.sweepRunning || this.benchmarkRunning || this.stageBenchmarkRunning) return;
+    const select = document.getElementById('sweep-param-select') as HTMLSelectElement | null;
+    const key = select?.value;
+    const spec = ALGO_SPECS[this.algoA].params.find((param) => param.key === key);
+    if (!spec) return;
+    this.sweepRunning = true;
+    const button = document.getElementById('btn-run-sweep') as HTMLButtonElement | null;
+    const status = document.getElementById('benchmark-status');
+    const rows = document.getElementById('sweep-rows');
+    if (button) button.disabled = true;
+    if (status) status.textContent = TEXT[this.lang].sweepRunning;
+    if (rows) rows.innerHTML = '';
+    const values = Array.from({ length: 5 }, (_, index) => {
+      const raw = spec.min + ((spec.max - spec.min) * index) / 4;
+      const stepped = Math.round(raw / spec.step) * spec.step;
+      return Math.max(spec.min, Math.min(spec.max, Number(stepped.toFixed(6))));
+    });
+    const results: SweepResult[] = [];
+    for (const value of values) {
+      const runs: number[] = [];
+      for (let offset = 0; offset < 3; offset++) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        const seed = ((this.seed - 1 + offset) % 99999) + 1;
+        runs.push(this.benchmarkOne(seed, this.algoA, { ...this.paramsA, [spec.key]: value }));
+      }
+      const mean = runs.reduce((sum, run) => sum + run, 0) / runs.length;
+      const variance = runs.reduce((sum, run) => sum + (run - mean) ** 2, 0) / runs.length;
+      results.push({ value, mean, std: Math.sqrt(variance) });
+    }
+    this.lastSweepResults = results;
+    if (rows) rows.innerHTML = results.map((result) => `<tr><td>${result.value}</td><td>${result.mean.toFixed(6)} <small>± ${result.std.toFixed(6)}</small></td></tr>`).join('');
+    if (status) status.textContent = `${TEXT[this.lang].sweepParameter} · ${spec.label[this.lang]}`;
+    if (button) button.disabled = false;
+    this.sweepRunning = false;
+  }
+
+  private downloadSweepCsv(): void {
+    if (!this.lastSweepResults.length) return;
+    const key = (document.getElementById('sweep-param-select') as HTMLSelectElement | null)?.value ?? 'parameter';
+    const lines = ['parameter,value,mean,std', ...this.lastSweepResults.map((result) => `${key},${result.value},${result.mean},${result.std}`)];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `optiviz_sweep_${this.stage}_${this.algoA}_${key}_seed${this.seed}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   private async runBenchmark(): Promise<void> {
