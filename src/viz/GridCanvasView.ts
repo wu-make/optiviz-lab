@@ -12,9 +12,11 @@ export class GridCanvasView {
   private lastLabelA?: string;
   private lastLabelB?: string;
   private dragMode: 'none' | 'wall' | 'erase' | 'start' | 'goal' = 'none';
+  private editNotified = false;
   private arenaSplit = false;
 
   public onWorldEdited?: () => void;
+  public onWorldWillEdit?: () => void;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -26,7 +28,7 @@ export class GridCanvasView {
 
     this.canvas.addEventListener('pointerdown', this.handleDown);
     this.canvas.addEventListener('pointermove', this.handleMove);
-    window.addEventListener('pointerup', () => (this.dragMode = 'none'));
+    window.addEventListener('pointerup', () => { this.dragMode = 'none'; this.editNotified = false; });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('resize', this.resize);
   }
@@ -345,11 +347,18 @@ export class GridCanvasView {
       return;
     }
     this.dragMode = e.button === 2 || this.world.walls[r * this.world.cols + c] === 1 ? 'erase' : 'wall';
+    this.editNotified = false;
+    this.onWorldWillEdit?.();
+    this.editNotified = true;
     this.applyDrag(c, r);
   };
 
   private handleMove = (e: PointerEvent): void => {
     if (this.dragMode === 'none') return;
+    if (!this.editNotified) {
+      this.onWorldWillEdit?.();
+      this.editNotified = true;
+    }
     const cell = this.pointerToCell(e);
     if (!cell) return;
     this.applyDrag(cell[0], cell[1]);

@@ -105,6 +105,13 @@ interface SweepResult {
   std: number;
 }
 
+interface EditSnapshot {
+  customBumps: CustomBump[];
+  cities: CityNode[];
+  gridWorld: GridWorld;
+  gradCustomStart?: [number, number];
+}
+
 class OptiVizApp {
   private lang: Language = 'zh';
   private stage: StageId = 'landscape-3d';
@@ -171,6 +178,8 @@ class OptiVizApp {
   private stageBenchmarkRunning = false;
   private sweepRunning = false;
   private lastSweepResults: SweepResult[] = [];
+  private undoStack: EditSnapshot[] = [];
+  private redoStack: EditSnapshot[] = [];
   private benchmarkRuns: BenchmarkRun[] = [];
   private lastBenchmarkResults: BenchmarkResult[] = [];
   private reportNotes = '';
@@ -192,19 +201,23 @@ class OptiVizApp {
 
     // Interactive stage hooks
     this.view3d.onTerrainBumpAdded = (bump) => {
+      this.pushEditHistory();
       this.customBumps.push(bump);
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
       this.resetSolvers();
     };
     this.view3d.onGradientStartPicked = (x, y) => {
+      this.pushEditHistory();
       this.gradCustomStart = [x, y];
       this.resetSolvers();
     };
     this.viewTsp.onAddCity = (x, y) => {
+      this.pushEditHistory();
       this.cities.push({ x, y, name: `C${this.cities.length + 1}` });
       this.resetSolvers();
     };
     this.viewTsp.onRemoveCity = (idx) => {
+      this.pushEditHistory();
       this.cities.splice(idx, 1);
       this.resetSolvers();
     };
@@ -220,6 +233,9 @@ class OptiVizApp {
     };
     this.viewGrid.onWorldEdited = () => {
       this.resetSolvers();
+    };
+    this.viewGrid.onWorldWillEdit = () => {
+      this.pushEditHistory();
     };
 
     const urlSteps = this.parseUrlQuery();
@@ -370,6 +386,8 @@ class OptiVizApp {
       help.classList.toggle('hidden');
       this.renderShortcutHelp();
     });
+    document.getElementById('btn-undo-edit')!.addEventListener('click', () => this.undoEdit());
+    document.getElementById('btn-redo-edit')!.addEventListener('click', () => this.redoEdit());
 
     document.getElementById('btn-open-report')!.addEventListener('click', () => {
       this.loadReportNote();
@@ -468,6 +486,16 @@ class OptiVizApp {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (target?.tagName === 'BUTTON' && event.key === ' ') return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) this.redoEdit(); else this.undoEdit();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        this.redoEdit();
+        return;
+      }
       if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
         event.preventDefault();
         const help = document.getElementById('keyboard-help')!;
@@ -844,6 +872,7 @@ class OptiVizApp {
     this.syncBeginnerMode();
     this.syncPresentationMode();
     this.syncContrastMode();
+    this.syncEditHistoryUI();
     if (this.stage === 'landscape-3d') {
       this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
     } else if (this.stage === 'gradient-3d') {
@@ -911,6 +940,67 @@ class OptiVizApp {
     app.classList.toggle('high-contrast', this.highContrast);
     button.classList.toggle('active-toggle', this.highContrast);
     button.textContent = this.highContrast ? TEXT[this.lang].exitContrastMode : TEXT[this.lang].contrastMode;
+  }
+
+  private captureEditState(): EditSnapshot {
+    return {
+      customBumps: this.customBumps.map((bump) => ({ ...bump })),
+      cities: this.cities.map((city) => ({ ...city })),
+      gridWorld: {
+        cols: this.gridWorld.cols,
+        rows: this.gridWorld.rows,
+        walls: new Uint8Array(this.gridWorld.walls),
+        start: [...this.gridWorld.start],
+        goal: [...this.gridWorld.goal],
+      },
+      gradCustomStart: this.gradCustomStart ? [...this.gradCustomStart] : undefined,
+    };
+  }
+
+  private pushEditHistory(): void {
+    this.undoStack.push(this.captureEditState());
+    if (this.undoStack.length > 30) this.undoStack.shift();
+    this.redoStack = [];
+    this.syncEditHistoryUI();
+  }
+
+  private restoreEditState(snapshot: EditSnapshot): void {
+    this.customBumps = snapshot.customBumps.map((bump) => ({ ...bump }));
+    this.cities = snapshot.cities.map((city) => ({ ...city }));
+    this.gridWorld = {
+      cols: snapshot.gridWorld.cols,
+      rows: snapshot.gridWorld.rows,
+      walls: new Uint8Array(snapshot.gridWorld.walls),
+      start: [...snapshot.gridWorld.start],
+      goal: [...snapshot.gridWorld.goal],
+    };
+    this.gradCustomStart = snapshot.gradCustomStart ? [...snapshot.gradCustomStart] : undefined;
+    if (this.stage === 'landscape-3d') this.view3d.rebuildTerrain(this.landscapeId, this.customBumps);
+    if (this.stage === 'gradient-3d') this.view3d.rebuildGradientSurface(this.gradSurfaceId);
+    this.resetSolvers();
+    this.syncStageUI();
+    this.syncEditHistoryUI();
+  }
+
+  private undoEdit(): void {
+    const previous = this.undoStack.pop();
+    if (!previous) return;
+    this.redoStack.push(this.captureEditState());
+    this.restoreEditState(previous);
+  }
+
+  private redoEdit(): void {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    this.undoStack.push(this.captureEditState());
+    this.restoreEditState(next);
+  }
+
+  private syncEditHistoryUI(): void {
+    const undo = document.getElementById('btn-undo-edit') as HTMLButtonElement | null;
+    const redo = document.getElementById('btn-redo-edit') as HTMLButtonElement | null;
+    if (undo) undo.disabled = this.undoStack.length === 0;
+    if (redo) redo.disabled = this.redoStack.length === 0;
   }
 
   private renderBeginnerGuide(): void {

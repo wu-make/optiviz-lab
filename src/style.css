@@ -434,6 +434,18 @@ body,
   gap: 5px;
 }
 
+.edit-history-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.edit-history-row .tool-btn:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
 .tool-btn {
   border: 1px solid var(--border-subtle);
   background: #070b14;
